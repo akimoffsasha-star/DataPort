@@ -85,15 +85,23 @@ function fmt2(n) {
     });
   }
 
-  function normalizeShipCallRows(rows) {
-    return (rows || []).map(r => ({
-      ...r,
-      period_str: r.period_str || r.report_period || r.call_date || r.arrival_date || r.report_date || "—",
-      port_name: r.port_name || r.port || r["Назва морського порту"] || "—",
-      vessel_name: r.vessel_name || r.vessel || r.ship_name || r["Назва судна"] || r.flag || r["Прапор"] || "—",
-      cargo_name: r.cargo_name || r.cargo_type || r.cargo || r["Назва вантажу"] || "—",
-      tonnage: Number(r.tonnage ?? r.cargo_tons ?? r.volume ?? r["Загальна кількість вантажу тис. тонн"] ?? 0) || 0
-    }));
+function normalizeShipCallRows(rows) {
+    return (rows || []).map(r => {
+      const rawDate = r.arrival_ts || r.report_month || r.call_date || r.report_date || "";
+      const dateShort = String(rawDate).slice(0, 10) || "—";
+      const shipLabel = [r.ship_name, r.flag ? `(${r.flag})` : ""].filter(Boolean).join(" ") || r.vessel_name || r.flag || "—";
+      const cargoLabel = r.cargo_name || r.cargo_type || r.cargo || r.purpose || "—";
+      const tonsVal = Number(r.cargo_qty ?? r.cargo_tons ?? r.cargo_volume ?? r.tonnage ?? r.volume ?? 0) || 0;
+      return {
+        ...r,
+        period_str: r.period_str || dateShort,
+        call_date: dateShort,
+        port_name: r.port_name || r.port || "—",
+        vessel_name: shipLabel,
+        cargo_name: cargoLabel,
+        tonnage: tonsVal
+      };
+    });
   }
 
   function fmtDelta(cur, prev) {
@@ -1298,7 +1306,7 @@ function fmt2(n) {
     );
   });
 
-  async function handleFilesProcess(saveToDb) {
+async function handleFilesProcess(saveToDb) {
     const input = document.getElementById("xlsxFileInput");
     const logEl = document.getElementById("importLog");
     const incPrev = document.getElementById("includePrevYearChk").checked;
@@ -1315,6 +1323,20 @@ function fmt2(n) {
         if (res.skipped) {
           lines.push(`<div><strong>${esc(file.name)}</strong> — пропущено</div>`);
           for (const w of (res.warnings || [])) lines.push(`<div style="color:#d97706;">⚠️ ${esc(w)}</div>`);
+        } else if (res.fileType === "форми-12-13") {
+          const f12List = res.records || [];
+          const f13List = res.form13Records || [];
+          lines.push(`<div><strong>${esc(file.name)}</strong> (Форми 12 та 13): суднозаходів = <b>${f12List.length}</b>, рядків по причалах = <b>${f13List.length}</b></div>`);
+          if (saveToDb) {
+            if (f12List.length) {
+              const cnt12 = await DB.saveShipCallsToSupabase(f12List);
+              lines.push(`<div style="color:#16a34a;">✅ Записано у fact_ship_calls: ${cnt12} рядків</div>`);
+            }
+            if (f13List.length) {
+              const cnt13 = await DB.saveCargoByBerthToSupabase(f13List);
+              lines.push(`<div style="color:#16a34a;">✅ Записано у fact_cargo_by_berth: ${cnt13} рядків</div>`);
+            }
+          }
         } else if (res.fileType === "форма-12") {
           lines.push(`<div><strong>${esc(file.name)}</strong> (Форма 12): суднозаходів = <b>${(res.records || []).length}</b></div>`);
           if (saveToDb && res.records?.length) {
@@ -1322,9 +1344,10 @@ function fmt2(n) {
             lines.push(`<div style="color:#16a34a;">✅ Записано у fact_ship_calls: ${cnt} рядків</div>`);
           }
         } else if (res.fileType === "форма-13") {
-          lines.push(`<div><strong>${esc(file.name)}</strong> (Форма 13): рядків по причалах = <b>${(res.records || []).length}</b></div>`);
-          if (saveToDb && res.records?.length) {
-            const cnt = await DB.saveCargoByBerthToSupabase(res.records);
+          const f13List = res.form13Records || res.records || [];
+          lines.push(`<div><strong>${esc(file.name)}</strong> (Форма 13): рядків по причалах = <b>${f13List.length}</b></div>`);
+          if (saveToDb && f13List.length) {
+            const cnt = await DB.saveCargoByBerthToSupabase(f13List);
             lines.push(`<div style="color:#16a34a;">✅ Записано у fact_cargo_by_berth: ${cnt} рядків</div>`);
           }
         } else if (res.fileType === "23-м") {
@@ -1349,6 +1372,7 @@ function fmt2(n) {
             lines.push(`<div style="color:#16a34a;">✅ Дані коридорів записано у Supabase</div>`);
           }
         }
+        for (const w of (res.warnings || [])) lines.push(`<div style="color:#d97706;">⚠️ ${esc(w)}</div>`);
       } catch (err) {
         lines.push(`<div style="color:#dc2626;">❌ Помилка у файлі ${esc(file.name)}: ${esc(err.message)}</div>`);
       }
