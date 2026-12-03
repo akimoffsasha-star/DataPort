@@ -50,7 +50,7 @@ jobs:
             require("fs").writeFileSync("web/config.js", "window.APP_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n");
           '
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: web
       - id: deployment
