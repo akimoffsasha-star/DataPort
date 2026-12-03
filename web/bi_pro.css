@@ -296,16 +296,17 @@ td.col-total {
 }
 
 /* ========== INTERACTIVE PORT AUTH SCENE ========== */
-.port-auth-gate,
-.port-auth-gate *,
-.port-auth-gate *::before,
-.port-auth-gate *::after {
+#authGate.port-auth-gate,
+#authGate.port-auth-gate *,
+#authGate.port-auth-gate *::before,
+#authGate.port-auth-gate *::after {
   box-sizing: border-box;
 }
 
-.port-auth-gate {
+#authGate.port-auth-gate {
   min-height: 100vh;
   min-height: 100dvh;
+  width: 100%;
   display: flex;
   flex-direction: column;
   background: linear-gradient(180deg, #87cef0 0%, #bce5f8 58%, #dcf2fc 100%);
@@ -314,11 +315,14 @@ td.col-total {
   overflow-x: hidden;
 }
 
-.port-topbar {
+#authGate .port-topbar {
   min-height: 36px;
   padding: 6px 14px;
+  margin-bottom: 0;
   background: #f8fafc;
   border-bottom: 1px solid #cbd5e1;
+  border-radius: 0;
+  box-shadow: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -327,7 +331,7 @@ td.col-total {
   z-index: 5;
 }
 
-.port-brand {
+#authGate .port-brand {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -338,14 +342,14 @@ td.col-total {
   white-space: nowrap;
 }
 
-.port-topbar-right {
+#authGate .port-topbar-right {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
 }
 
-.port-loc-pill {
+#authGate .port-loc-pill {
   background: #dcfce7;
   color: #166534;
   border: 1px solid #86efac;
@@ -356,7 +360,7 @@ td.col-total {
   white-space: nowrap;
 }
 
-.port-mode-pill {
+#authGate .port-mode-pill {
   background: #e2e8f0;
   color: #0f172a;
   padding: 2px 8px;
@@ -366,20 +370,24 @@ td.col-total {
   white-space: nowrap;
 }
 
-.port-stage-wrap {
-  flex: 1;
+#authGate .port-stage-wrap {
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 100%;
   display: grid;
   grid-template-columns: minmax(300px, 340px) minmax(0, 1fr);
   gap: 18px;
-  padding: 16px 18px 0;
-  align-items: stretch;
+  padding: 16px 18px 12px;
+  align-items: center;
   position: relative;
   overflow: hidden;
 }
 
-.port-login-card {
+#authGate .port-login-card {
   align-self: center;
   width: 100%;
+  max-width: 100%;
+  margin: 0;
   background: rgba(255, 255, 255, 0.96);
   border: 1px solid rgba(148, 163, 184, 0.55);
   border-radius: 14px;
@@ -388,7 +396,7 @@ td.col-total {
   z-index: 4;
 }
 
-.port-login-badge {
+#authGate .port-login-badge {
   width: 34px;
   height: 34px;
   border-radius: 9px;
@@ -401,7 +409,7 @@ td.col-total {
   font-size: 17px;
 }
 
-.port-login-card h2 {
+#authGate .port-login-card h2 {
   margin: 0 0 4px;
   font-size: 16px;
   font-weight: 700;
@@ -409,7 +417,7 @@ td.col-total {
   color: #0f172a;
 }
 
-.port-login-sub {
+#authGate .port-login-sub {
   margin: 0 0 14px;
   font-size: 11.5px;
   color: #475569;
@@ -417,7 +425,7 @@ td.col-total {
   line-height: 1.35;
 }
 
-.port-login-form label {
+#authGate .port-login-form label {
   display: block;
   font-size: 12px;
   font-weight: 600;
@@ -425,7 +433,7 @@ td.col-total {
   margin: 8px 0 4px;
 }
 
-.port-login-form input {
+#authGate .port-login-form input {
   width: 100%;
   padding: 8px 10px;
   border: 1px solid #cbd5e1;
@@ -435,17 +443,17 @@ td.col-total {
   color: #0f172a;
 }
 
-.port-pwd-wrap {
+#authGate .port-pwd-wrap {
   position: relative;
   display: flex;
   align-items: center;
 }
 
-.port-pwd-wrap input {
+#authGate .port-pwd-wrap input {
   padding-right: 34px;
 }
 
-.port-eye-btn {
+#authGate .port-eye-btn {
   position: absolute;
   right: 6px;
   border: none;
@@ -456,11 +464,11 @@ td.col-total {
   opacity: 0.75;
 }
 
-.port-eye-btn:hover {
+#authGate .port-eye-btn:hover {
   opacity: 1;
 }
 
-.port-submit-btn {
+#authGate .port-submit-btn {
   margin-top: 14px;
   width: 100%;
   padding: 9px 12px;
@@ -474,12 +482,12 @@ td.col-total {
   transition: transform 0.15s ease, background 0.2s ease;
 }
 
-.port-submit-btn:hover {
+#authGate .port-submit-btn:hover {
   background: #1d4ed8;
   transform: translateY(-1px);
 }
 
-.port-auth-error {
+#authGate .port-auth-error {
   margin-top: 10px;
   padding: 8px 10px;
   border-radius: 8px;
@@ -489,7 +497,7 @@ td.col-total {
   font-size: 12px;
 }
 
-.port-manual-btn {
+#authGate .port-manual-btn {
   margin-top: 10px;
   width: 100%;
   padding: 7px 10px;
@@ -502,21 +510,23 @@ td.col-total {
   cursor: pointer;
 }
 
-.port-manual-btn:hover {
+#authGate .port-manual-btn:hover {
   background: #f1f5f9;
 }
 
-.port-scene-area {
+#authGate .port-scene-area {
   position: relative;
+  width: 100%;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  min-height: 500px;
+  min-height: 490px;
   overflow: hidden;
-  border-radius: 14px 14px 0 0;
+  border-radius: 14px;
 }
 
-.port-cloud {
+#authGate .port-cloud {
   position: absolute;
   background: rgba(255, 255, 255, 0.88);
   border-radius: 999px;
@@ -525,28 +535,31 @@ td.col-total {
   pointer-events: none;
 }
 
-.port-cloud.pc-1 { width: 128px; height: 34px; top: 7%; left: -140px; animation-duration: 40s; }
-.port-cloud.pc-2 { width: 92px; height: 24px; top: 17%; left: -110px; animation-duration: 54s; animation-delay: -16s; }
-.port-cloud.pc-3 { width: 146px; height: 38px; top: 10%; left: -160px; animation-duration: 46s; animation-delay: -28s; }
+#authGate .port-cloud.pc-1 { width: 128px; height: 34px; top: 7%; left: -140px; animation-duration: 40s; }
+#authGate .port-cloud.pc-2 { width: 92px; height: 24px; top: 17%; left: -110px; animation-duration: 54s; animation-delay: -16s; }
+#authGate .port-cloud.pc-3 { width: 146px; height: 38px; top: 10%; left: -160px; animation-duration: 46s; animation-delay: -28s; }
 
 @keyframes portCloudDrift {
   from { transform: translateX(0); }
   to { transform: translateX(1350px); }
 }
 
-.port-scene-canvas {
+#authGate .port-scene-canvas {
+  width: 100%;
   position: relative;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 0 24px 66px;
+  padding: 16px 24px 62px;
   z-index: 2;
 }
 
-.port-ship {
+#authGate .port-ship {
   position: relative;
+  flex: 1 1 auto;
   width: min(670px, 100%);
   max-width: 100%;
+  min-width: 0;
   animation: portShipBob 4.4s ease-in-out infinite;
 }
 
@@ -555,7 +568,7 @@ td.col-total {
   50% { transform: translateY(-5px) rotate(-0.3deg); }
 }
 
-.port-bridge {
+#authGate .port-bridge {
   width: 112px;
   height: 126px;
   background: #e2e8f0;
@@ -566,7 +579,7 @@ td.col-total {
   position: relative;
 }
 
-.port-funnel {
+#authGate .port-funnel {
   position: absolute;
   top: -28px;
   left: 20px;
@@ -577,7 +590,7 @@ td.col-total {
   border-radius: 3px 3px 0 0;
 }
 
-.port-mast {
+#authGate .port-mast {
   position: absolute;
   top: -42px;
   right: 22px;
@@ -586,20 +599,20 @@ td.col-total {
   background: #475569;
 }
 
-.port-windows {
+#authGate .port-windows {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
   padding: 14px 12px 0;
 }
 
-.port-windows span {
+#authGate .port-windows span {
   height: 10px;
   background: #1e293b;
   border-radius: 2px;
 }
 
-.port-lifeboat {
+#authGate .port-lifeboat {
   position: absolute;
   bottom: -14px;
   left: -34px;
@@ -610,7 +623,7 @@ td.col-total {
   border-radius: 4px 4px 10px 10px;
 }
 
-.port-containers-deck {
+#authGate .port-containers-deck {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
@@ -621,7 +634,7 @@ td.col-total {
   border-radius: 6px 6px 0 0;
 }
 
-.port-c-tile {
+#authGate .port-c-tile {
   border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 5px;
   padding: 8px 10px;
@@ -632,46 +645,47 @@ td.col-total {
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  width: 100%;
   transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
 }
 
-.port-c-tile:hover {
+#authGate .port-c-tile:hover {
   transform: translateY(-3px) scale(1.015);
   filter: brightness(1.08);
   box-shadow: 0 8px 18px rgba(15, 23, 42, 0.3);
 }
 
-.port-c-tile .c-code {
+#authGate .port-c-tile .c-code {
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.06em;
   opacity: 0.85;
 }
 
-.port-c-tile .c-label {
+#authGate .port-c-tile .c-label {
   font-size: 11.5px;
   font-weight: 700;
   line-height: 1.25;
 }
 
-.c-teal { background: #0f766e; }
-.c-indigo { background: #3730a3; }
-.c-amber { background: #b45309; }
-.c-red { background: #b91c1c; }
-.c-slate { background: #334155; }
-.c-emerald { background: #047857; }
-.c-blue { background: #1d4ed8; }
-.c-orange { background: #c2410c; }
-.c-cyan { background: #0369a1; }
+#authGate .c-teal { background: #0f766e; }
+#authGate .c-indigo { background: #3730a3; }
+#authGate .c-amber { background: #b45309; }
+#authGate .c-red { background: #b91c1c; }
+#authGate .c-slate { background: #334155; }
+#authGate .c-emerald { background: #047857; }
+#authGate .c-blue { background: #1d4ed8; }
+#authGate .c-orange { background: #c2410c; }
+#authGate .c-cyan { background: #0369a1; }
 
-.port-hull {
+#authGate .port-hull {
   height: 44px;
   background: #1e293b;
   clip-path: polygon(0 0, 100% 0, 91% 100%, 4% 100%);
   position: relative;
 }
 
-.port-hull-stripe {
+#authGate .port-hull-stripe {
   position: absolute;
   left: 0;
   right: 0;
@@ -680,7 +694,7 @@ td.col-total {
   background: #991b1b;
 }
 
-.port-crane {
+#authGate .port-crane {
   position: relative;
   width: 155px;
   height: 235px;
@@ -689,7 +703,7 @@ td.col-total {
   cursor: pointer;
 }
 
-.crane-leg-left, .crane-leg-right {
+#authGate .crane-leg-left, #authGate .crane-leg-right {
   position: absolute;
   bottom: 14px;
   width: 8px;
@@ -698,10 +712,10 @@ td.col-total {
   border: 2px solid #78350f;
 }
 
-.crane-leg-left { right: 42px; transform: skewX(-6deg); }
-.crane-leg-right { right: 18px; transform: skewX(6deg); }
+#authGate .crane-leg-left { right: 42px; transform: skewX(-6deg); }
+#authGate .crane-leg-right { right: 18px; transform: skewX(6deg); }
 
-.crane-gantry-base {
+#authGate .crane-gantry-base {
   position: absolute;
   right: 8px;
   bottom: 0;
@@ -711,7 +725,7 @@ td.col-total {
   border-radius: 3px;
 }
 
-.crane-jib {
+#authGate .crane-jib {
   position: absolute;
   right: 26px;
   top: 46px;
@@ -724,7 +738,7 @@ td.col-total {
   transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.crane-hoist-line {
+#authGate .crane-hoist-line {
   position: absolute;
   left: 34px;
   top: 66px;
@@ -734,7 +748,7 @@ td.col-total {
   transition: height 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.crane-spreader {
+#authGate .crane-spreader {
   position: absolute;
   left: 20px;
   top: 94px;
@@ -744,7 +758,7 @@ td.col-total {
   transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.crane-lifted-container {
+#authGate .crane-lifted-container {
   position: absolute;
   left: 6px;
   top: 99px;
@@ -759,23 +773,23 @@ td.col-total {
   transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.port-crane.is-lifting .crane-jib { transform: rotate(3deg); }
-.port-crane.is-lifting .crane-hoist-line { height: 14px; }
-.port-crane.is-lifting .crane-spreader { transform: translateY(-16px); }
-.port-crane.is-lifting .crane-lifted-container { transform: translateY(-16px) scale(1.04); }
+#authGate .port-crane.is-lifting .crane-jib { transform: rotate(3deg); }
+#authGate .port-crane.is-lifting .crane-hoist-line { height: 14px; }
+#authGate .port-crane.is-lifting .crane-spreader { transform: translateY(-16px); }
+#authGate .port-crane.is-lifting .crane-lifted-container { transform: translateY(-16px) scale(1.04); }
 
-.port-sea-band {
+#authGate .port-sea-band {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 58px;
+  bottom: 56px;
   height: 36px;
   background: #0284c7;
   border-top: 3px solid #38bdf8;
   z-index: 1;
 }
 
-.port-wave-layer {
+#authGate .port-wave-layer {
   height: 100%;
   background: repeating-linear-gradient(
     90deg,
@@ -792,9 +806,9 @@ td.col-total {
   50% { transform: translateX(12px); }
 }
 
-.port-hud-bar {
+#authGate .port-hud-bar {
   position: relative;
-  margin: 0 8px 12px;
+  margin: 0 8px 10px;
   background: rgba(255, 255, 255, 0.95);
   border: 1px solid rgba(148, 163, 184, 0.45);
   border-radius: 10px;
@@ -806,32 +820,32 @@ td.col-total {
   z-index: 4;
 }
 
-.port-hud-kicker {
+#authGate .port-hud-kicker {
   font-size: 9.5px;
   font-weight: 800;
   color: #0369a1;
   letter-spacing: 0.05em;
 }
 
-.port-hud-title {
+#authGate .port-hud-title {
   font-size: 13px;
   font-weight: 700;
   color: #0f172a;
 }
 
-.port-hud-desc {
+#authGate .port-hud-desc {
   font-size: 11px;
   color: #475569;
   line-height: 1.35;
 }
 
-.port-hud-hint {
+#authGate .port-hud-hint {
   font-size: 11px;
   color: #64748b;
   white-space: nowrap;
 }
 
-.port-footer {
+#authGate .port-footer {
   background: #1e293b;
   color: #e2e8f0;
   font-size: 11px;
@@ -840,131 +854,140 @@ td.col-total {
   z-index: 4;
 }
 
+/* Мобільний та планшетний режим */
 @media (max-width: 960px) {
-  .port-topbar {
+  #authGate .port-topbar {
     height: auto;
     flex-wrap: wrap;
+    padding: 8px 12px;
     gap: 6px;
   }
 
-  .port-brand {
+  #authGate .port-brand {
     white-space: normal;
     font-size: 11px;
     line-height: 1.3;
   }
 
-  .port-stage-wrap {
-    grid-template-columns: 1fr;
-    padding: 12px 12px 0;
-    gap: 12px;
+  #authGate .port-stage-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 12px;
     overflow: visible;
   }
 
-  .port-login-card {
-    padding: 14px;
+  #authGate .port-login-card {
+    width: 100%;
+    max-width: 100%;
+    padding: 16px 14px;
     border-radius: 12px;
   }
 
-  .port-crane {
+  #authGate .port-crane {
     display: none;
   }
 
-  .port-scene-area {
+  #authGate .port-scene-area {
+    width: 100%;
+    max-width: 100%;
     min-height: 0;
     padding-top: 12px;
-    border-radius: 12px 12px 0 0;
-    overflow: hidden;
+    border-radius: 12px;
   }
 
-  .port-scene-canvas {
-    padding: 8px 8px 46px;
-  }
-
-  .port-ship {
+  #authGate .port-scene-canvas {
     width: 100%;
+    padding: 8px 8px 44px;
+  }
+
+  #authGate .port-ship {
+    width: 100%;
+    max-width: 100%;
     animation: none;
   }
 
-  .port-bridge {
-    width: 78px;
-    height: 62px;
+  #authGate .port-bridge {
+    width: 76px;
+    height: 58px;
     margin-left: 10px;
   }
 
-  .port-funnel {
-    top: -18px;
+  #authGate .port-funnel {
+    top: -16px;
     left: 12px;
     width: 16px;
-    height: 18px;
+    height: 16px;
     border-top-width: 4px;
   }
 
-  .port-mast {
-    top: -24px;
-    right: 14px;
-    height: 24px;
+  #authGate .port-mast {
+    top: -22px;
+    right: 12px;
+    height: 22px;
   }
 
-  .port-windows {
+  #authGate .port-windows {
     gap: 4px;
-    padding: 8px 8px 0;
+    padding: 7px 7px 0;
   }
 
-  .port-windows span {
-    height: 6px;
+  #authGate .port-windows span {
+    height: 5px;
   }
 
-  .port-lifeboat {
-    bottom: -8px;
-    left: -20px;
-    width: 20px;
-    height: 9px;
+  #authGate .port-lifeboat {
+    bottom: -7px;
+    left: -18px;
+    width: 18px;
+    height: 8px;
   }
 
-  .port-containers-deck {
+  #authGate .port-containers-deck {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 4px;
     padding: 5px;
   }
 
-  .port-c-tile {
-    padding: 6px 5px;
+  #authGate .port-c-tile {
+    padding: 6px 4px;
     gap: 2px;
   }
 
-  .port-c-tile .c-code {
+  #authGate .port-c-tile .c-code {
     font-size: 7.5px;
     letter-spacing: 0.02em;
   }
 
-  .port-c-tile .c-label {
-    font-size: 9.5px;
+  #authGate .port-c-tile .c-label {
+    font-size: 9px;
     line-height: 1.15;
     word-break: break-word;
   }
 
-  .port-hull {
-    height: 24px;
+  #authGate .port-hull {
+    height: 22px;
   }
 
-  .port-hull-stripe {
+  #authGate .port-hull-stripe {
     height: 4px;
   }
 
-  .port-sea-band {
+  #authGate .port-sea-band {
     bottom: 0;
-    height: 42px;
+    height: 40px;
   }
 
-  .port-hud-bar {
+  #authGate .port-hud-bar {
     flex-direction: column;
     align-items: flex-start;
     gap: 4px;
-    margin: 0 4px 10px;
+    margin: 0 6px 10px;
     padding: 8px 10px;
   }
 
-  .port-hud-hint {
+  #authGate .port-hud-hint {
     white-space: normal;
     font-size: 10px;
   }
