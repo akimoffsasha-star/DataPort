@@ -39,11 +39,11 @@ jobs:
 
       - name: Generate web/config.js from repository variables
         env:
-          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
         run: |
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "::error::Задайте Actions Variables SUPABASE_URL та SUPABASE_ANON_KEY (Settings → Secrets and variables → Actions → Variables)"; exit 1
+            echo "::error::Не знайдено SUPABASE_URL / SUPABASE_ANON_KEY. Додайте їх у Settings → Secrets and variables → Actions (вкладка Variables або Secrets) з точно такими іменами"; exit 1
           fi
           node -e '
             const cfg = { SUPABASE_URL: process.env.SUPABASE_URL, SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY, ENABLE_DEMO_FALLBACK: false };
