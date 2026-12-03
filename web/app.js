@@ -219,9 +219,9 @@ function fmt2(n) {
       state.corridorsCargo = data.corridorsCargo || [];
       state.corridorsVessels = data.corridorsVessels || [];
       state.corridorsAttacks = data.corridorsAttacks || [];
-      state.shipCalls = data.shipCalls || [];
-      state.cargoByBerth = data.cargoByBerth || [];
-
+      state.shipCalls = normalizeShipCallRows(data.shipCalls || []);
+      state.cargoByBerth = normalizeBerthRows(data.cargoByBerth || []);
+      
       const badge = document.getElementById("dbStatusBadge");
       if (data.source === "supabase") {
         const u = DB.getUser();
