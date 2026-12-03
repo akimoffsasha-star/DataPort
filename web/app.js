@@ -19,6 +19,8 @@
     corridorsCargo: [],
     corridorsVessels: [],
     corridorsAttacks: [],
+    shipCalls: [],
+    cargoByBerth: [],
     lastMatrixRows: [],
     lastMatrixHeaders: [],
     lastReportRows: [],
@@ -87,6 +89,8 @@
       state.corridorsCargo = data.corridorsCargo;
       state.corridorsVessels = data.corridorsVessels;
       state.corridorsAttacks = data.corridorsAttacks;
+      state.shipCalls = data.shipCalls || [];
+      state.cargoByBerth = data.cargoByBerth || [];
 
       const badge = document.getElementById("dbStatusBadge");
       if (data.source === "supabase") {
@@ -643,7 +647,30 @@
     for (const file of input.files) {
       try {
         const res = await window.ExcelParserJS.parseExcelFile(file, incPrev);
-        if (res.fileType === "23-м") {
+        if (res.skipped) {
+          lines.push(`<div><strong>${esc(file.name)}</strong> — пропущено</div>`);
+          for (const w of (res.warnings || [])) {
+            lines.push(`<div style="color:#d97706;">⚠️ ${esc(w)}</div>`);
+          }
+        } else if (res.fileType === "форма-12") {
+          lines.push(`<div><strong>${esc(file.name)}</strong> (Форма 12): судозаходів = <b>${(res.records || []).length}</b>, попереджень = ${(res.warnings || []).length}</div>`);
+          for (const w of (res.warnings || []).slice(0, 20)) {
+            lines.push(`<div style="color:#d97706;">⚠️ ${esc(w)}</div>`);
+          }
+          if (saveToDb && res.records && res.records.length) {
+            const cnt = await DB.saveShipCallsToSupabase(res.records);
+            lines.push(`<div style="color:#16a34a;">✅ Записано у fact_ship_calls: ${cnt} рядків</div>`);
+          }
+        } else if (res.fileType === "форма-13") {
+          lines.push(`<div><strong>${esc(file.name)}</strong> (Форма 13): рядків по причалах = <b>${(res.records || []).length}</b>, попереджень = ${(res.warnings || []).length}</div>`);
+          for (const w of (res.warnings || []).slice(0, 20)) {
+            lines.push(`<div style="color:#d97706;">⚠️ ${esc(w)}</div>`);
+          }
+          if (saveToDb && res.records && res.records.length) {
+            const cnt = await DB.saveCargoByBerthToSupabase(res.records);
+            lines.push(`<div style="color:#16a34a;">✅ Записано у fact_cargo_by_berth: ${cnt} рядків</div>`);
+          }
+        } else if (res.fileType === "23-м") {
           lines.push(`<div><strong>${esc(file.name)}</strong> (23-м): розпізнано рядків = <b>${res.records.length}</b>, попереджень = ${res.warnings.length}</div>`);
           for (const w of res.warnings.slice(0, 20)) {
             lines.push(`<div style="color:#d97706;">⚠️ ${esc(w)}</div>`);
@@ -662,9 +689,9 @@
             lines.push(`<div style="color:#16a34a;">✅ Збережено у Supabase: суднозаходів ${s25.vCount}, приміток ${s25.nCount}</div>`);
           }
         } else {
-          const cLen = (res.corridors.cargo || []).length;
-          const vLen = (res.corridors.vessels || []).length;
-          const aLen = (res.corridors.attacks || []).length;
+          const cLen = (res.corridors?.cargo || []).length;
+          const vLen = (res.corridors?.vessels || []).length;
+          const aLen = (res.corridors?.attacks || []).length;
           lines.push(`<div><strong>${esc(file.name)}</strong> (Коридори): вантажів=${cLen}, суден=${vLen}, атак=${aLen}</div>`);
           if (saveToDb) {
             await DB.saveCorridorsToSupabase(res.corridors);
