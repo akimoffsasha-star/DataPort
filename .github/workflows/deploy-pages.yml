@@ -55,3 +55,4 @@ jobs:
           path: web
       - id: deployment
         uses: actions/deploy-pages@v4
+cancel-in-progress: false
