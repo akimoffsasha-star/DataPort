@@ -1,4 +1,4 @@
-// Парсер Excel (.xlsx) у браузері через SheetJS (XLSX) для форм 23-м, 25-вод та Коридори
+// Парсер Excel (.xlsx) у браузері через SheetJS (XLSX) для форм 23-м, 25-вод, Форми 12, Форми 13 та Коридори
 (function () {
   const UKR_MONTHS = {
     "січень": 1, "січня": 1,
@@ -78,7 +78,6 @@
     return String(v ?? "").trim().replace(/\s+/g, " ");
   }
 
-  
   function monthNameToNum(v) {
     if (v == null) return null;
     if (typeof v === "number") return v;
@@ -94,7 +93,7 @@
       t = String(timeStr).trim().replace(".", ":");
       if (/^\d{1,2}:\d{2}$/.test(t)) {
         const [h, m] = t.split(":");
-        t = `${h.padStart(2,"0")}:${m}`;
+        t = `${h.padStart(2, "0")}:${m}`;
       } else {
         t = "00:00";
       }
@@ -106,15 +105,19 @@
 
   function extractReportMonth(fileName) {
     const fn = String(fileName || "").toLowerCase();
+    const ymMatch = fn.match(/(?:^|[^0-9])(0?[1-9]|1[0-2])\.(20\d{2})(?:[^0-9]|$)/);
+    if (ymMatch) {
+      return `${ymMatch[2]}-${ymMatch[1].padStart(2, "0")}-01`;
+    }
     for (const [name, num] of Object.entries(UKR_MONTHS)) {
       if (fn.includes(name)) {
         const yMatch = fn.match(/(20\d{2})/);
-        const year = yMatch ? Number(yMatch[1]) : new Date().getFullYear();
-        return new Date(year, num - 1, 1);
+        const year = yMatch ? yMatch[1] : String(new Date().getFullYear());
+        return `${year}-${String(num).padStart(2, "0")}-01`;
       }
     }
     const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
   }
 
   function toNum(val) {
@@ -125,9 +128,6 @@
     return Number.isFinite(n) ? n : 0;
   }
 
-  // Дата з комірки -> "YYYY-MM-DD" без зсуву часового поясу.
-  // SheetJS (cellDates) повертає Date на кілька секунд ДО півночі локального часу, тому
-  // toISOString() у київському поясі давав попередній день. Додаємо 12 год і читаємо локальні компоненти.
   function toYmd(v) {
     if (v instanceof Date && !Number.isNaN(v.getTime())) {
       const d = new Date(v.getTime() + 12 * 3600 * 1000);
@@ -151,7 +151,6 @@
         break;
       }
     }
-    // Накопичувальні файли («січень-жовтень») мають дані за період, а не за місяць — не завантажуємо їх
     const monthsInTitle = new Set();
     for (const [mName, idx] of Object.entries(UKR_MONTHS)) {
       if (new RegExp(`(^|[^а-яіїєґa-z0-9_])${mName}([^а-яіїєґa-z0-9_]|$)`, "i").test(s)) monthsInTitle.add(idx);
@@ -197,16 +196,27 @@
     return [normSpace(rawName), "Інші порти"];
   }
 
+  function hasForm12Sheet(sheetNames) {
+    return (sheetNames || []).some(s => /форма\s*12|реєстр\s*судозаходів/i.test(normSpace(s).replace(/i/g, "і")));
+  }
+
+  function hasForm13Sheet(sheetNames) {
+    return (sheetNames || []).some(s => /форма\s*13|термінал|причал/i.test(normSpace(s).replace(/i/g, "і")));
+  }
+
   function detectFileType(fileName, sheetNames) {
     const fn = String(fileName || "").toLowerCase();
     const sheets = (sheetNames || []).map(s => normSpace(s).toLowerCase().replace(/i/g, "і"));
     if (fn.includes("коридор") || fn.includes("corridor") || sheets.some(s => ["вантажі", "суднозаходи", "атаки"].includes(s))) {
       return "коридори";
     }
-    if (sheets.some(s => s.includes("форма 12") || s.includes("реєстр судозаходів"))) {
+    if (hasForm12Sheet(sheetNames) && hasForm13Sheet(sheetNames)) {
+      return "форми-12-13";
+    }
+    if (hasForm12Sheet(sheetNames)) {
       return "форма-12";
     }
-    if (sheets.some(s => s.includes("форма 13") || s.includes("терміналів") || s.includes("причалів"))) {
+    if (hasForm13Sheet(sheetNames)) {
       return "форма-13";
     }
     if (sheets.some(s => ["експорт", "імпорт", "транзит", "внутрішнє сполучення"].includes(s))) {
@@ -311,8 +321,6 @@
             if (unit === "тис. тонн") opTonSum += val;
           }
 
-          // «Хлібні - всього» мінус «з них зерно» = хлібні вантажі без деталізації (борошно, шрот тощо).
-          // Без цього рядка втрачається до ~45% експорту Дунайських портів (звірка з «ВСЬОГО»).
           const breadRow = cargoRowMap.get("Хлібні - всього");
           const grainRow = cargoRowMap.get("з них зерно");
           if (breadRow !== undefined) {
@@ -357,7 +365,6 @@
     return { records, warnings };
   }
 
-  // Колонки 25-вод шукаємо за заголовком (резервні позиції: S/T — судна, V — причини, W — робота)
   function locate25VodColumns(rows) {
     const cols = { vPrev: 17, vCurr: 18, reason: 20, work: 21 };
     for (const row of rows.slice(0, 6)) {
@@ -529,7 +536,6 @@
 
     if (wb.Sheets["Атаки"]) {
       const rows = XLSX.utils.sheet_to_json(wb.Sheets["Атаки"], { header: 1, raw: true, defval: null });
-      // Рядок дат — перший із ≥2 датами; рядки значень — за підписом у колонці A
       const dateRowIdx = rows.findIndex(r => (r || []).filter(v => toYmd(v) !== null && !(typeof v === "number" && !(v instanceof Date))).length >= 2);
       const labelRow = { objects: -1, vessels: -1, casualties: -1 };
       rows.forEach((r, i) => {
@@ -566,7 +572,6 @@
     return out;
   }
 
-
   // ========== Форма 12: Реєстр судозаходів ==========
   function parseForm12(wb, fileName) {
     const sheetName = wb.SheetNames.find(n => /форма\s*12|реєстр/i.test(n)) || wb.SheetNames[0];
@@ -587,8 +592,7 @@
       return { records, warnings };
     }
 
-    const reportMonth = extractReportMonth(fileName);
-    const reportMonthStr = reportMonth.toISOString().slice(0, 10);
+    const reportMonthStr = extractReportMonth(fileName);
 
     for (let i = headerIdx + 2; i < rows.length; i++) {
       const r = rows[i];
@@ -598,7 +602,9 @@
       const shipName = normSpace(r[7]);
       if (!port || !shipName) continue;
 
-      const cargoQtyRaw = r[13] != null ? parseFloat(String(r[13]).replace(/\s/g, "").replace(",", ".")) : null;
+      const cargoQtyRaw = r[13] != null && String(r[13]).trim() !== ""
+        ? parseFloat(String(r[13]).replace(/\s+/g, "").replace(",", "."))
+        : null;
 
       records.push({
         report_month: reportMonthStr,
@@ -610,7 +616,7 @@
         ship_name: shipName,
         ship_type: normSpace(r[8]),
         flag: normSpace(r[9]),
-        dwt: r[10] != null ? (parseFloat(String(r[10]).replace(/\s/g, "").replace(",", ".")) || null) : null,
+        dwt: r[10] != null && String(r[10]).trim() !== "" ? (parseFloat(String(r[10]).replace(/\s+/g, "").replace(",", ".")) || null) : null,
         purpose: normSpace(r[11]),
         cargo_name: normSpace(r[12]),
         cargo_qty: (cargoQtyRaw != null && !isNaN(cargoQtyRaw)) ? cargoQtyRaw : null,
@@ -625,7 +631,10 @@
 
   // ========== Форма 13: Перевалка по причалах ==========
   function parseForm13(wb, fileName) {
-    const sheetName = wb.SheetNames.find(n => /форма\s*13|термінал|причал/i.test(n)) || wb.SheetNames[0];
+    const sheetName = wb.SheetNames.find(n => /форма\s*13|термінал|причал/i.test(n));
+    if (!sheetName) {
+      return { records: [], warnings: [] };
+    }
     const ws = wb.Sheets[sheetName];
     const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: false });
     const records = [];
@@ -643,22 +652,33 @@
       return { records, warnings };
     }
 
+    const fallbackYm = extractReportMonth(fileName);
+    const fallbackYear = Number(fallbackYm.slice(0, 4));
+    const fallbackMonth = Number(fallbackYm.slice(5, 7));
+
     for (let i = headerIdx + 2; i < rows.length; i++) {
       const r = rows[i];
       if (!r || !r[0]) continue;
 
-      const volumeRaw = r[7] != null ? parseFloat(String(r[7]).replace(/\s/g, "").replace(",", ".")) : null;
-      if ((volumeRaw == null || isNaN(volumeRaw)) && !normSpace(r[5])) continue;
+      const port = normSpace(r[0]);
+      const berth = normSpace(r[4]);
+      const cargoType = normSpace(r[5]);
+      const direction = normSpace(r[6]);
+      const volumeRaw = r[7] != null && String(r[7]).trim() !== ""
+        ? parseFloat(String(r[7]).replace(/\s+/g, "").replace(",", "."))
+        : null;
+
+      if (!port || (!berth && !cargoType && (volumeRaw == null || isNaN(volumeRaw)))) continue;
 
       records.push({
-        report_year: Number(r[1]) || new Date().getFullYear(),
-        report_month: monthNameToNum(r[2]) || (new Date().getMonth() + 1),
-        port: normSpace(r[0]),
+        report_year: Number(r[1]) || fallbackYear,
+        report_month: monthNameToNum(r[2]) || fallbackMonth,
+        port,
         operator: normSpace(r[3]),
-        berth: normSpace(r[4]),
-        cargo_type: normSpace(r[5]),
-        direction: normSpace(r[6]),
-        volume: (volumeRaw != null && !isNaN(volumeRaw)) ? volumeRaw : null,
+        berth,
+        cargo_type: cargoType,
+        direction,
+        volume: (volumeRaw != null && !isNaN(volumeRaw)) ? volumeRaw : 0,
         unit: normSpace(r[8]) || "тис. тонн",
         source_file: fileName
       });
@@ -667,7 +687,6 @@
     if (!records.length) warnings.push("Форма 13: записів не знайдено");
     return { records, warnings };
   }
-
 
   async function parseExcelFile(file, includePrevYear) {
     const buf = await file.arrayBuffer();
@@ -679,7 +698,6 @@
     const fileType = detectFileType(fileName, wb.SheetNames);
     const fnLower = String(fileName || "").toLowerCase();
 
-    // Фільтр «без ПО»
     if (/\bбез\s*по\b|без_по|безпо/i.test(fnLower)) {
       return {
         fileType,
@@ -688,7 +706,6 @@
       };
     }
 
-    // Фільтр накопичувальних
     if (/січень\s*[-–]\s*\w+|за\s+січень\s*[-–]/i.test(fnLower) ||
         /січень\s*-\s*(лютий|березень|квітень|травень|червень|липень|серпень|вересень|жовтень)/i.test(fnLower)) {
       return {
@@ -698,11 +715,22 @@
       };
     }
 
+    if (fileType === "форми-12-13") {
+      const f12 = parseForm12(wb, fileName);
+      const f13 = parseForm13(wb, fileName);
+      return {
+        fileType,
+        records: f12.records,
+        form13Records: f13.records,
+        warnings: [...(f12.warnings || []), ...(f13.warnings || [])]
+      };
+    }
     if (fileType === "форма-12") {
       return { fileType, ...parseForm12(wb, fileName) };
     }
     if (fileType === "форма-13") {
-      return { fileType, ...parseForm13(wb, fileName) };
+      const f13 = parseForm13(wb, fileName);
+      return { fileType, records: [], form13Records: f13.records, warnings: f13.warnings };
     }
     if (fileType === "23-м") {
       return { fileType, ...parse23M(wb, includePrevYear) };
@@ -713,7 +741,11 @@
     return { fileType, corridors: parseCorridors(wb) };
   }
 
-  const api = { parseExcelFile, parseWorkbook, _internal: { toYmd, parseForm12, parseForm13, parse23M, parse25Vod, parseCorridors, detectFileType } };
+  const api = {
+    parseExcelFile,
+    parseWorkbook,
+    _internal: { toYmd, parseForm12, parseForm13, parse23M, parse25Vod, parseCorridors, detectFileType }
+  };
   if (typeof window !== "undefined") window.ExcelParserJS = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();
