@@ -1,0 +1,24 @@
+name: Keep Supabase alive
+
+on:
+  schedule:
+    - cron: "0 6 */4 * *"   # кожні 4 дні о 06:00 UTC — безкоштовний проєкт Supabase не «засинає»
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase REST API
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL/rest/v1/dim_ports?select=port_id&limit=1")
+          echo "HTTP $code"
+          # 200 — OK (RLS без входу повертає порожній масив — це нормально)
+          [ "$code" = "200" ]
