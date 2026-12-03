@@ -182,7 +182,7 @@
     }
 
     const optional = p => selectAll(p).catch(() => []);
-    const [viewRows, portsRows, vesselRows, noteRows, opRows, corCargo, corVessels, corAttacks] =
+    const [viewRows, portsRows, vesselRows, noteRows, opRows, corCargo, corVessels, corAttacks, shipCallsRows, cargoByBerthRows] =
       await Promise.all([
         selectAll("v_cargo_analytics?select=*&order=report_date.desc,fact_id.asc"),
         selectAll("dim_ports?select=port_id,port_name,cluster&order=port_id.asc"),
@@ -191,7 +191,9 @@
         selectAll("dim_operators?select=operator_id,raw_name,canonical_name,port_id,ownership_type&order=operator_id.asc"),
         optional("fact_corridors_cargo?select=*&order=report_date.asc,port_name.asc,metric_type.asc"),
         optional("fact_corridors_vessels?select=*&order=report_date.asc,port_name.asc"),
-        optional("fact_corridors_attacks?select=*&order=attack_date.asc")
+        optional("fact_corridors_attacks?select=*&order=attack_date.asc"),
+        optional("fact_ship_calls?select=*&order=report_month.desc,port.asc,seq_no.asc"),
+        optional("fact_cargo_by_berth?select=*&order=report_year.desc,report_month.desc,port.asc")
       ]);
 
     const portById = new Map(portsRows.map(p => [p.port_id, p]));
@@ -241,7 +243,9 @@
       cargoView, vessels, notes, operators,
       corridorsCargo: corCargo,
       corridorsVessels: corVessels,
-      corridorsAttacks: corAttacks
+      corridorsAttacks: corAttacks,
+      shipCalls: shipCallsRows || [],
+      cargoByBerth: cargoByBerthRows || []
     };
   }
 
@@ -403,6 +407,35 @@
     await del("fact_operator_notes", f);
   }
 
+
+  // ===== Форма 12 =====
+  async function saveShipCallsToSupabase(records) {
+    requireWrite();
+    if (!records || !records.length) return 0;
+    // Перезаписуємо дані цього місяця для цих портів (простіший варіант — повний insert)
+    const months = [...new Set(records.map(r => r.report_month).filter(Boolean))];
+    for (const m of months) {
+      await del("fact_ship_calls", `report_month=eq.${encodeURIComponent(m)}`);
+    }
+    await insert("fact_ship_calls", records);
+    return records.length;
+  }
+
+  // ===== Форма 13 =====
+  async function saveCargoByBerthToSupabase(records) {
+    requireWrite();
+    if (!records || !records.length) return 0;
+    // Перезаписуємо по year+month
+    const keys = [...new Set(records.map(r => `${r.report_year}-${String(r.report_month).padStart(2,"0")}`))];
+    for (const k of keys) {
+      const [y, m] = k.split("-");
+      await del("fact_cargo_by_berth", `report_year=eq.${y}&report_month=eq.${Number(m)}`);
+    }
+    await insert("fact_cargo_by_berth", records);
+    return records.length;
+  }
+
+
   // Для GitHub Actions keep-alive / діагностики
   async function ping() {
     return rest("GET", "dim_ports?select=port_id&limit=1");
@@ -412,6 +445,7 @@
     isSupabaseConfigured, loadAllData,
     signIn, signOut, hasSession, getUser, canWrite,
     syncAndSaveCargo, save25VodToSupabase, saveCorridorsToSupabase,
+    saveShipCallsToSupabase, saveCargoByBerthToSupabase,
     updateOperatorsInSupabase, deletePeriodFromSupabase, ping
   };
 })();
