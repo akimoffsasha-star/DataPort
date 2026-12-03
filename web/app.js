@@ -57,13 +57,43 @@
     if (el) el.textContent = txt;
   }
 
-  function fmt2(n) {
+function fmt2(n) {
     const x = Number(n || 0);
     return x.toLocaleString("uk-UA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
   function fmtInt(n) {
     return Math.round(Number(n || 0)).toLocaleString("uk-UA");
+  }
+
+  // --- НОРМАЛІЗАЦІЯ ПОЛІВ ФОРМ 12 ТА 13 ---
+  function normalizeBerthRows(rows) {
+    return (rows || []).map(r => {
+      const yr = r.report_year ?? "";
+      const mo = r.report_month ? String(r.report_month).padStart(2, "0") : "";
+      const periodStr = r.period_str || (yr && mo ? `${yr}-${mo}` : String(r.report_date || ""));
+      return {
+        ...r,
+        period_str: periodStr,
+        port_name: r.port_name || r.port || "—",
+        berth_name: r.berth_name || r.berth || "—",
+        operator_name: r.operator_name || r.operator || "—",
+        cargo_name: r.cargo_name || r.cargo_type || "—",
+        volume: Number(r.volume ?? r.tonnage ?? 0) || 0,
+        unit: r.unit || "тис. тонн"
+      };
+    });
+  }
+
+  function normalizeShipCallRows(rows) {
+    return (rows || []).map(r => ({
+      ...r,
+      period_str: r.period_str || r.report_period || r.call_date || r.arrival_date || r.report_date || "—",
+      port_name: r.port_name || r.port || r["Назва морського порту"] || "—",
+      vessel_name: r.vessel_name || r.vessel || r.ship_name || r["Назва судна"] || r.flag || r["Прапор"] || "—",
+      cargo_name: r.cargo_name || r.cargo_type || r.cargo || r["Назва вантажу"] || "—",
+      tonnage: Number(r.tonnage ?? r.cargo_tons ?? r.volume ?? r["Загальна кількість вантажу тис. тонн"] ?? 0) || 0
+    }));
   }
 
   function fmtDelta(cur, prev) {
