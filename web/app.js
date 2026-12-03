@@ -208,6 +208,44 @@ function fmt2(n) {
     renderDashboard();
   }
 
+  function normalizeBerthRows(rows) {
+    return (rows || []).map(r => {
+      const yr = r.report_year ?? "";
+      const mo = r.report_month ? String(r.report_month).padStart(2, "0") : "";
+      const periodStr = r.period_str || (yr && mo ? `${yr}-${mo}` : String(r.report_date || ""));
+      return {
+        ...r,
+        period_str: periodStr,
+        port_name: r.port_name || r.port || "—",
+        berth_name: r.berth_name || r.berth || "—",
+        operator_name: r.operator_name || r.operator || "—",
+        cargo_name: r.cargo_name || r.cargo_type || r.cargo || "—",
+        volume: Number(r.volume ?? r.tonnage ?? 0) || 0,
+        unit: r.unit || "тис. тонн"
+      };
+    });
+  }
+
+  function normalizeShipCallRows(rows) {
+    return (rows || []).map(r => {
+      const rawDate = r.arrival_ts || r.report_month || r.call_date || r.report_date || "";
+      const dateShort = String(rawDate).slice(0, 10) || "—";
+      const shipLabel = [r.ship_name, r.flag ? `(${r.flag})` : ""].filter(Boolean).join(" ") || r.vessel_name || r.flag || "—";
+      const cargoLabel = r.cargo_name || r.cargo_type || r.cargo || r.purpose || "—";
+      const tonsVal = Number(r.cargo_tons ?? r.cargo_volume ?? r.tonnage ?? r.volume ?? 0) || 0;
+      return {
+        ...r,
+        period_str: r.period_str || dateShort,
+        call_date: dateShort,
+        port_name: r.port_name || r.port || "—",
+        vessel_name: shipLabel,
+        cargo_name: cargoLabel,
+        tonnage: tonsVal
+      };
+    });
+  }
+
+  
   async function refreshAllData() {
     try {
       const data = await DB.loadAllData();
