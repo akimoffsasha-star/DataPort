@@ -1,14 +1,23 @@
-// Основна логіка інтерфейсу DataPort (JS + HTML + Supabase)
+// DataPort BI — Аналітичний рушій, крос-фільтрація, візуалізація та ETL
 (function () {
-  const cfg = window.APP_CONFIG || {};
   const DB = window.DataPortDB;
 
-  // Екранування всього, що потрапляє у innerHTML (дані з БД і Excel — недовірені)
   function esc(v) {
     return String(v ?? "").replace(/[&<>"']/g, ch => (
       { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
     ));
   }
+
+  const PAGE_TITLES = {
+    dashboard: "Виконавчий дашборд вантажообігу",
+    berths: "Аналітика причалів та суднозаходів (Форми 12 та 13)",
+    matrix: "OLAP-конструктор зведених матриць",
+    corridors: "Морські коридори та безпека судноплавства",
+    reports: "Аудит ринку, концентрація CR3 / CR5 / HHI",
+    import: "ETL-завантаження та верифікація Excel",
+    directories: "Довідники NSI та керування періодами",
+    manual: "Регламент роботи та архітектура системи"
+  };
 
   const state = {
     source: "none",
@@ -21,6 +30,20 @@
     corridorsAttacks: [],
     shipCalls: [],
     cargoByBerth: [],
+    // BI стан фільтрів та крос-виділень
+    bi: {
+      periodMode: "single", // single | ytd | all
+      trendMode: "directions", // directions | total_yoy
+      quickSearch: "",
+      cross: {
+        port_name: "",
+        cargo_name: "",
+        ownership_type: "",
+        operator_name: ""
+      },
+      opSort: { field: "volume", dir: "desc" }
+    },
+    lastDashOps: [],
     lastMatrixRows: [],
     lastMatrixHeaders: [],
     lastReportRows: [],
@@ -43,7 +66,14 @@
     return Math.round(Number(n || 0)).toLocaleString("uk-UA");
   }
 
-  // Без налаштованого Supabase працює демо-режим (без входу та без реальних даних)
+  function fmtDelta(cur, prev) {
+    if (!prev || prev <= 0) return { text: "—", cls: "delta-neutral" };
+    const pct = ((cur / prev) - 1) * 100;
+    const sign = pct >= 0 ? "+" : "";
+    const cls = pct > 0.05 ? "delta-pos" : (pct < -0.05 ? "delta-neg" : "delta-neutral");
+    return { text: `${sign}${pct.toFixed(1)}%`, cls };
+  }
+
   function isAuthed() {
     return !DB.isSupabaseConfigured() || DB.hasSession();
   }
@@ -78,32 +108,105 @@
     el.style.display = msg ? "block" : "none";
   }
 
+  // --- CROSS-FILTERING ENGINE ---
+  function toggleCrossFilter(key, value) {
+    if (!value) return;
+    state.bi.cross[key] = state.bi.cross[key] === value ? "" : value;
+    renderCrossFilterChips();
+    renderDashboard();
+  }
+
+  function renderCrossFilterChips() {
+    const container = document.getElementById("activeCrossFilters");
+    if (!container) return;
+    const labels = {
+      port_name: "Порт",
+      cargo_name: "Вантаж",
+      ownership_type: "Власність",
+      operator_name: "Оператор"
+    };
+    const chips = [];
+    for (const [k, val] of Object.entries(state.bi.cross)) {
+      if (val) {
+        chips.push(`
+          <span class="xf-chip" data-xf-key="${esc(k)}">
+            <b>${esc(labels[k] || k)}:</b> ${esc(val)}
+            <button type="button" aria-label="Зняти фільтр">×</button>
+          </span>
+        `);
+      }
+    }
+    if (state.bi.quickSearch) {
+      chips.push(`
+        <span class="xf-chip" data-xf-key="__search">
+          <b>Пошук:</b> "${esc(state.bi.quickSearch)}"
+          <button type="button" aria-label="Очистити пошук">×</button>
+        </span>
+      `);
+    }
+    container.innerHTML = chips.join("");
+    container.querySelectorAll(".xf-chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        const k = chip.dataset.xfKey;
+        if (k === "__search") {
+          state.bi.quickSearch = "";
+          const inp = document.getElementById("globalQuickSearch");
+          if (inp) inp.value = "";
+        } else {
+          state.bi.cross[k] = "";
+        }
+        renderCrossFilterChips();
+        renderDashboard();
+      });
+    });
+  }
+
+  function resetAllFilters() {
+    state.bi.cross = { port_name: "", cargo_name: "", ownership_type: "", operator_name: "" };
+    state.bi.quickSearch = "";
+    state.bi.periodMode = "single";
+    const inp = document.getElementById("globalQuickSearch");
+    if (inp) inp.value = "";
+    ["dashCluster", "dashPort", "dashDirection", "dashCargoGroup"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+    document.querySelectorAll(".preset-chip").forEach(b => {
+      b.classList.toggle("active", b.dataset.periodMode === "single");
+    });
+    renderCrossFilterChips();
+    renderDashboard();
+  }
+
   async function refreshAllData() {
     try {
       const data = await DB.loadAllData();
       state.source = data.source;
-      state.cargoView = data.cargoView;
-      state.vessels = data.vessels;
-      state.notes = data.notes;
-      state.operators = data.operators;
-      state.corridorsCargo = data.corridorsCargo;
-      state.corridorsVessels = data.corridorsVessels;
-      state.corridorsAttacks = data.corridorsAttacks;
+      state.cargoView = data.cargoView || [];
+      state.vessels = data.vessels || [];
+      state.notes = data.notes || [];
+      state.operators = data.operators || [];
+      state.corridorsCargo = data.corridorsCargo || [];
+      state.corridorsVessels = data.corridorsVessels || [];
+      state.corridorsAttacks = data.corridorsAttacks || [];
       state.shipCalls = data.shipCalls || [];
       state.cargoByBerth = data.cargoByBerth || [];
 
       const badge = document.getElementById("dbStatusBadge");
       if (data.source === "supabase") {
         const u = DB.getUser();
-        badge.textContent = `🟢 Supabase · ${u ? u.email : ""} (${u ? u.role : ""})`;
+        badge.textContent = `🟢 Live Supabase · ${u ? u.email : "Аналітик"}`;
         showNotice("");
       } else {
-        badge.textContent = "🟡 Локальні демо-дані (налаштуйте config.js)";
-        showNotice("Увага: у config.js ще не вказано ключі Supabase — відображаються локальні демо-дані.");
+        badge.textContent = "🟡 Демо-модель (налаштуйте config.js)";
+        showNotice("Активний демонстраційний набір даних. Для роботи з реальною базою вкажіть ключі у config.js.");
       }
 
       populateDashboardFilters();
+      renderCrossFilterChips();
       renderDashboard();
+      populateBerthsFilters();
+      renderBerthsAndCalls();
       populateMatrixFilters();
       renderMatrix();
       populateCorridorsFilters();
@@ -116,7 +219,7 @@
         showAuth(err.message);
         return;
       }
-      showNotice(`Помилка завантаження даних: ${err.message}`);
+      showNotice(`Помилка синхронізації даних: ${err.message}`);
     }
   }
 
@@ -127,26 +230,31 @@
     charts[key] = new Chart(canvas.getContext("2d"), config);
   }
 
-  // --- 1. DASHBOARD ---
+  function matchesPeriodMode(rowPeriod, selectedPeriod) {
+    if (state.bi.periodMode === "all" || !selectedPeriod) return true;
+    if (state.bi.periodMode === "single") return rowPeriod === selectedPeriod;
+    // YTD: порівняння YYYY-MM в межах одного року до selectedPeriod включно
+    const selYear = String(selectedPeriod).slice(0, 4);
+    return String(rowPeriod).startsWith(selYear) && String(rowPeriod) <= String(selectedPeriod);
+  }
+
+  // --- 1. EXECUTIVE DASHBOARD ---
   function populateDashboardFilters() {
     const periods = [...new Set(state.cargoView.map(r => r.period_str).filter(Boolean))].sort().reverse();
     const clusters = [...new Set(state.cargoView.map(r => r.cluster).filter(Boolean))].sort();
     const ports = [...new Set(state.cargoView.map(r => r.port_name).filter(Boolean))].sort();
     const dirs = [...new Set(state.cargoView.map(r => r.direction).filter(Boolean))].sort();
+    const groups = [...new Set(state.cargoView.map(r => r.group_level_1).filter(Boolean))].sort();
 
     const pSel = document.getElementById("dashPeriod");
     const prevP = pSel.value;
     pSel.innerHTML = periods.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
     if (periods.includes(prevP)) pSel.value = prevP;
 
-    const cSel = document.getElementById("dashCluster");
-    cSel.innerHTML = `<option value="">Усі кластери</option>` + clusters.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
-
-    const portSel = document.getElementById("dashPort");
-    portSel.innerHTML = `<option value="">Усі порти</option>` + ports.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
-
-    const dSel = document.getElementById("dashDirection");
-    dSel.innerHTML = `<option value="">Усі напрямки</option>` + dirs.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
+    document.getElementById("dashCluster").innerHTML = `<option value="">Усі кластери</option>` + clusters.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    document.getElementById("dashPort").innerHTML = `<option value="">Усі порти</option>` + ports.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+    document.getElementById("dashDirection").innerHTML = `<option value="">Усі напрямки</option>` + dirs.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
+    document.getElementById("dashCargoGroup").innerHTML = `<option value="">Усі групи вантажів</option>` + groups.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join("");
   }
 
   function renderDashboard() {
@@ -154,15 +262,47 @@
     const cluster = document.getElementById("dashCluster").value;
     const port = document.getElementById("dashPort").value;
     const dir = document.getElementById("dashDirection").value;
+    const cargoGroup = document.getElementById("dashCargoGroup").value;
+    const q = state.bi.quickSearch.trim().toLowerCase();
+    const xf = state.bi.cross;
 
-    const matchBase = r =>
-      (!cluster || r.cluster === cluster) &&
-      (!port || r.port_name === port) &&
-      (!dir || r.direction === dir);
+    const modeNames = { single: "Обраний місяць", ytd: "YTD (накопичувально)", all: "Весь період" };
+    setText("kpiPeriodBadge", modeNames[state.bi.periodMode] || "Місяць");
 
-    const tonsRows = state.cargoView.filter(r => r.unit === "тис. тонн" && (!period || r.period_str === period) && matchBase(r));
-    const teuRows = state.cargoView.filter(r => r.unit === "TEU" && (!period || r.period_str === period) && matchBase(r));
-    const vRows = state.vessels.filter(v => (!period || v.period_str === period) && (!cluster || v.cluster === cluster) && (!port || v.port_name === port));
+    const matchDimensions = (r, skipKey = "") => {
+      if (cluster && r.cluster !== cluster) return false;
+      if (port && r.port_name !== port) return false;
+      if (dir && r.direction !== dir) return false;
+      if (cargoGroup && r.group_level_1 !== cargoGroup) return false;
+      if (skipKey !== "port_name" && xf.port_name && r.port_name !== xf.port_name) return false;
+      if (skipKey !== "cargo_name" && xf.cargo_name && r.cargo_name !== xf.cargo_name) return false;
+      if (skipKey !== "ownership_type" && xf.ownership_type && (r.ownership_type || "Не визначено") !== xf.ownership_type) return false;
+      if (skipKey !== "operator_name" && xf.operator_name && r.operator_name !== xf.operator_name) return false;
+      if (q) {
+        const hay = `${r.port_name || ""} ${r.operator_name || ""} ${r.cargo_name || ""} ${r.cluster || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    };
+
+    const tonsRows = state.cargoView.filter(r =>
+      r.unit === "тис. тонн" &&
+      matchesPeriodMode(r.period_str, period) &&
+      matchDimensions(r)
+    );
+
+    const teuRows = state.cargoView.filter(r =>
+      r.unit === "TEU" &&
+      matchesPeriodMode(r.period_str, period) &&
+      matchDimensions(r)
+    );
+
+    const vRows = state.vessels.filter(v =>
+      matchesPeriodMode(v.period_str, period) &&
+      (!cluster || v.cluster === cluster) &&
+      (!port || v.port_name === port) &&
+      (!xf.port_name || v.port_name === xf.port_name)
+    );
 
     const totVol = tonsRows.reduce((s, r) => s + Number(r.volume || 0), 0);
     const prevY = tonsRows.reduce((s, r) => s + Number(r.volume_prev_year || 0), 0);
@@ -175,9 +315,9 @@
 
     setText("kpiVolume", fmt2(totVol));
     const deltaParts = [];
-    if (prevY > 0) deltaParts.push(`${(((totVol / prevY) - 1) * 100) >= 0 ? "+" : ""}${(((totVol / prevY) - 1) * 100).toFixed(1)}% YoY`);
-    if (prevM > 0) deltaParts.push(`${(((totVol / prevM) - 1) * 100) >= 0 ? "+" : ""}${(((totVol / prevM) - 1) * 100).toFixed(1)}% MoM`);
-    setText("kpiYoyMom", deltaParts.length ? deltaParts.join(" · ") : "Немає бази порівняння");
+    if (prevY > 0) deltaParts.push(`${(((totVol / prevY) - 1) * 100) >= 0 ? "▲ +" : "▼ "}${(((totVol / prevY) - 1) * 100).toFixed(1)}% YoY`);
+    if (prevM > 0 && state.bi.periodMode === "single") deltaParts.push(`${(((totVol / prevM) - 1) * 100) >= 0 ? "▲ +" : "▼ "}${(((totVol / prevM) - 1) * 100).toFixed(1)}% MoM`);
+    setText("kpiYoyMom", deltaParts.length ? deltaParts.join(" · ") : "Базис порівняння відсутній");
 
     setText("kpiVessels", fmtInt(totVessels));
     setText("kpiAvgBatch", `${fmt2(avgBatch)} тис. т`);
@@ -185,8 +325,45 @@
     setText("kpiExportVol", `${fmt2(expVol)} тис. т`);
     setText("kpiTeu", fmtInt(totTeu));
 
-    // Chart 1: Ports stacked by direction
-    const ports = [...new Set(tonsRows.map(r => r.port_name))];
+    // Operators aggregation for KPI & Table
+    const opMap = new Map();
+    for (const r of tonsRows) {
+      const key = `${r.operator_name}||${r.port_name}`;
+      if (!opMap.has(key)) {
+        opMap.set(key, {
+          operator_name: r.operator_name || "Не визначено",
+          port_name: r.port_name || "—",
+          ownership_type: r.ownership_type || "Не визначено",
+          volume: 0,
+          prev_year: 0
+        });
+      }
+      const item = opMap.get(key);
+      item.volume += Number(r.volume || 0);
+      item.prev_year += Number(r.volume_prev_year || 0);
+    }
+    const opList = [...opMap.values()].map(o => ({
+      ...o,
+      yoy_pct: o.prev_year > 0 ? ((o.volume / o.prev_year) - 1) * 100 : null,
+      share: totVol > 0 ? (o.volume / totVol) * 100 : 0
+    }));
+
+    const activeOpsCount = new Set(opList.filter(o => o.volume > 0).map(o => o.operator_name)).size;
+    const leader = [...opList].sort((a, b) => b.volume - a.volume)[0];
+    setText("kpiActiveOps", fmtInt(activeOpsCount));
+    setText("kpiTopOpShare", leader ? `Лідер: ${leader.operator_name} (${leader.share.toFixed(1)}%)` : "Лідер: —");
+
+    // Chart 1: Ports stacked by direction (Interactive Cross-Filter)
+    const portsBaseRows = state.cargoView.filter(r =>
+      r.unit === "тис. тонн" &&
+      matchesPeriodMode(r.period_str, period) &&
+      matchDimensions(r, "port_name")
+    );
+    const ports = [...new Set(portsBaseRows.map(r => r.port_name))].sort((a, b) => {
+      const sumA = portsBaseRows.filter(r => r.port_name === a).reduce((s, r) => s + Number(r.volume || 0), 0);
+      const sumB = portsBaseRows.filter(r => r.port_name === b).reduce((s, r) => s + Number(r.volume || 0), 0);
+      return sumB - sumA;
+    });
     const dirs = ["Експорт", "Імпорт", "Транзит", "Внутрішнє сполучення"];
     const dirPalette = {
       "Експорт": "#0f4c81",
@@ -194,90 +371,319 @@
       "Транзит": "#f59e0b",
       "Внутрішнє сполучення": "#64748b"
     };
+
     renderChart("portsBar", "chartPortsBar", {
       type: "bar",
       data: {
         labels: ports,
         datasets: dirs.map(d => ({
           label: d,
-          data: ports.map(p => tonsRows.filter(r => r.port_name === p && r.direction === d).reduce((s, r) => s + Number(r.volume || 0), 0)),
-          backgroundColor: dirPalette[d]
+          data: ports.map(p => portsBaseRows.filter(r => r.port_name === p && r.direction === d).reduce((s, r) => s + Number(r.volume || 0), 0)),
+          backgroundColor: ports.map(p => (!xf.port_name || xf.port_name === p) ? dirPalette[d] : `${dirPalette[d]}40`),
+          borderRadius: 4
         }))
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        scales: { x: { stacked: true }, y: { stacked: true } }
+        onClick: (_, elements) => {
+          if (elements && elements.length) {
+            const idx = elements[0].index;
+            toggleCrossFilter("port_name", ports[idx]);
+          }
+        },
+        plugins: {
+          tooltip: { mode: "index", intersect: false }
+        },
+        scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } }
       }
     });
 
-    // Chart 2: Ownership doughnut
-    const ownTypes = [...new Set(tonsRows.map(r => r.ownership_type || "Не визначено"))];
-    renderChart("ownership", "chartOwnershipDoughnut", {
-      type: "doughnut",
+    // Chart 2: Top-8 Cargo Mix Horizontal Bar (Interactive Cross-Filter)
+    const cargoBaseRows = state.cargoView.filter(r =>
+      r.unit === "тис. тонн" &&
+      matchesPeriodMode(r.period_str, period) &&
+      matchDimensions(r, "cargo_name")
+    );
+    const cargoMap = new Map();
+    for (const r of cargoBaseRows) {
+      const cname = r.cargo_name || "Інші вантажі";
+      cargoMap.set(cname, (cargoMap.get(cname) || 0) + Number(r.volume || 0));
+    }
+    const topCargos = [...cargoMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+    renderChart("cargoMix", "chartCargoMix", {
+      type: "bar",
       data: {
-        labels: ownTypes,
+        labels: topCargos.map(c => c[0]),
         datasets: [{
-          data: ownTypes.map(ot => tonsRows.filter(r => (r.ownership_type || "Не визначено") === ot).reduce((s, r) => s + Number(r.volume || 0), 0)),
-          backgroundColor: ["#0f4c81", "#0ea5e9", "#10b981", "#94a3b8"]
+          label: "Обсяг, тис. т",
+          data: topCargos.map(c => c[1]),
+          backgroundColor: topCargos.map(c => (!xf.cargo_name || xf.cargo_name === c[0]) ? "#0284c7" : "#0284c740"),
+          borderRadius: 4
         }]
       },
-      options: { responsive: true, maintainAspectRatio: false }
+      options: {
+        indexAxis: "y",
+        responsive: true,
+        maintainAspectRatio: false,
+        onClick: (_, elements) => {
+          if (elements && elements.length) {
+            const idx = elements[0].index;
+            toggleCrossFilter("cargo_name", topCargos[idx][0]);
+          }
+        },
+        plugins: { legend: { display: false } },
+        scales: { x: { beginAtZero: true } }
+      }
     });
 
-    // Chart 3: Monthly trend
-    const trendRows = state.cargoView.filter(r => r.unit === "тис. тонн" && matchBase(r));
+    // Chart 3: Monthly trend (Directions OR Current vs Prev Year)
+    const trendRows = state.cargoView.filter(r => r.unit === "тис. тонн" && matchDimensions(r));
     const trendPeriods = [...new Set(trendRows.map(r => r.period_str))].sort();
-    renderChart("monthlyTrend", "chartMonthlyTrend", {
-      type: "line",
-      data: {
-        labels: trendPeriods,
-        datasets: dirs.map(d => ({
+    const trendDatasets = state.bi.trendMode === "total_yoy"
+      ? [
+          {
+            label: "Фактичний обсяг, тис. т",
+            data: trendPeriods.map(p => trendRows.filter(r => r.period_str === p).reduce((s, r) => s + Number(r.volume || 0), 0)),
+            borderColor: "#0f4c81",
+            backgroundColor: "rgba(15, 76, 129, 0.14)",
+            fill: true,
+            tension: 0.28
+          },
+          {
+            label: "Аналогічний період мин. року",
+            data: trendPeriods.map(p => trendRows.filter(r => r.period_str === p).reduce((s, r) => s + Number(r.volume_prev_year || 0), 0)),
+            borderColor: "#94a3b8",
+            borderDash: [5, 5],
+            fill: false,
+            tension: 0.28
+          }
+        ]
+      : dirs.map(d => ({
           label: d,
           data: trendPeriods.map(p => trendRows.filter(r => r.period_str === p && r.direction === d).reduce((s, r) => s + Number(r.volume || 0), 0)),
           borderColor: dirPalette[d],
           backgroundColor: dirPalette[d],
           tension: 0.25
-        }))
-      },
-      options: { responsive: true, maintainAspectRatio: false }
+        }));
+
+    renderChart("monthlyTrend", "chartMonthlyTrend", {
+      type: "line",
+      data: { labels: trendPeriods, datasets: trendDatasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        onClick: (_, elements) => {
+          if (elements && elements.length) {
+            const clickedPeriod = trendPeriods[elements[0].index];
+            const pSel = document.getElementById("dashPeriod");
+            if (clickedPeriod && pSel) {
+              pSel.value = clickedPeriod;
+              state.bi.periodMode = "single";
+              document.querySelectorAll(".preset-chip").forEach(b => b.classList.toggle("active", b.dataset.periodMode === "single"));
+              renderDashboard();
+            }
+          }
+        }
+      }
     });
 
-    // Operators table
-    const opMap = new Map();
-    for (const r of tonsRows) {
-      const key = `${r.operator_name}||${r.port_name}`;
-      if (!opMap.has(key)) {
-        opMap.set(key, {
-          operator_name: r.operator_name,
-          port_name: r.port_name,
-          ownership_type: r.ownership_type || "Не визначено",
-          volume: 0
-        });
+    // Chart 4: Ownership Doughnut (Interactive Cross-Filter)
+    const ownBaseRows = state.cargoView.filter(r =>
+      r.unit === "тис. тонн" &&
+      matchesPeriodMode(r.period_str, period) &&
+      matchDimensions(r, "ownership_type")
+    );
+    const ownTypes = [...new Set(ownBaseRows.map(r => r.ownership_type || "Не визначено"))];
+    const ownColors = ["#0f4c81", "#0ea5e9", "#10b981", "#94a3b8", "#f59e0b"];
+    renderChart("ownership", "chartOwnershipDoughnut", {
+      type: "doughnut",
+      data: {
+        labels: ownTypes,
+        datasets: [{
+          data: ownTypes.map(ot => ownBaseRows.filter(r => (r.ownership_type || "Не визначено") === ot).reduce((s, r) => s + Number(r.volume || 0), 0)),
+          backgroundColor: ownTypes.map((ot, i) => (!xf.ownership_type || xf.ownership_type === ot) ? ownColors[i % ownColors.length] : `${ownColors[i % ownColors.length]}40`)
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "62%",
+        onClick: (_, elements) => {
+          if (elements && elements.length) {
+            toggleCrossFilter("ownership_type", ownTypes[elements[0].index]);
+          }
+        }
       }
-      opMap.get(key).volume += Number(r.volume || 0);
-    }
-    const opSorted = [...opMap.values()].sort((a, b) => b.volume - a.volume);
-    document.getElementById("dashOperatorsBody").innerHTML = opSorted.map(o => `
-      <tr>
-        <td>${esc(o.operator_name)}</td>
-        <td>${esc(o.port_name)}</td>
-        <td>${esc(o.ownership_type)}</td>
-        <td class="num tabular-nums">${fmt2(o.volume)}</td>
-        <td class="num tabular-nums">${totVol > 0 ? ((o.volume / totVol) * 100).toFixed(1) + "%" : "0.0%"}</td>
+    });
+
+    // Operators Sorted Table with Data Bars & Totals
+    const { field, dir: sortDir } = state.bi.opSort;
+    const mult = sortDir === "asc" ? 1 : -1;
+    opList.sort((a, b) => {
+      const av = a[field] ?? -Infinity;
+      const bv = b[field] ?? -Infinity;
+      if (typeof av === "number" && typeof bv === "number") return (av - bv) * mult;
+      return String(av).localeCompare(String(bv), "uk") * mult;
+    });
+
+    state.lastDashOps = opList;
+    const maxShare = opList.length ? Math.max(...opList.map(o => o.share)) : 100;
+
+    document.getElementById("dashOperatorsBody").innerHTML = opList.map(o => {
+      const d = fmtDelta(o.volume, o.prev_year);
+      const isSelected = xf.operator_name === o.operator_name;
+      const barW = maxShare > 0 ? Math.min(100, (o.share / maxShare) * 100) : 0;
+      return `
+        <tr class="clickable-row ${isSelected ? "is-selected" : ""}" data-op-name="${esc(o.operator_name)}">
+          <td><strong>${esc(o.operator_name)}</strong></td>
+          <td>${esc(o.port_name)}</td>
+          <td><span class="pill-tag">${esc(o.ownership_type)}</span></td>
+          <td class="num tabular-nums">${fmt2(o.volume)}</td>
+          <td class="num tabular-nums">${fmt2(o.prev_year)}</td>
+          <td class="num tabular-nums"><span class="${d.cls}">${d.text}</span></td>
+          <td class="num tabular-nums">
+            <div class="bar-cell">
+              <span>${o.share.toFixed(1)}%</span>
+              <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${barW.toFixed(1)}%"></div></div>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+
+    const totDelta = fmtDelta(totVol, prevY);
+    document.getElementById("dashOperatorsFoot").innerHTML = `
+      <tr class="total-row">
+        <td colspan="3">Разом по зрізу (${opList.length} позицій)</td>
+        <td class="num tabular-nums">${fmt2(totVol)}</td>
+        <td class="num tabular-nums">${fmt2(prevY)}</td>
+        <td class="num tabular-nums"><span class="${totDelta.cls}">${totDelta.text}</span></td>
+        <td class="num tabular-nums">100.0%</td>
       </tr>
-    `).join("");
+    `;
+
+    document.querySelectorAll("#dashOperatorsBody tr").forEach(tr => {
+      tr.addEventListener("click", () => toggleCrossFilter("operator_name", tr.dataset.opName));
+    });
   }
 
-  // --- 2. MATRIX BUILDER ---
+  // --- 2. BERTHS & SHIP CALLS (FORMS 12 & 13) ---
+  function populateBerthsFilters() {
+    const allPeriods = [...new Set([
+      ...state.cargoByBerth.map(r => r.period_str || r.report_date),
+      ...state.shipCalls.map(r => r.period_str || r.call_date || r.report_date)
+    ].filter(Boolean))].sort().reverse();
+
+    const allPorts = [...new Set([
+      ...state.cargoByBerth.map(r => r.port_name),
+      ...state.shipCalls.map(r => r.port_name)
+    ].filter(Boolean))].sort();
+
+    const allCargos = [...new Set([
+      ...state.cargoByBerth.map(r => r.cargo_name),
+      ...state.shipCalls.map(r => r.cargo_name)
+    ].filter(Boolean))].sort();
+
+    document.getElementById("berthPeriod").innerHTML = `<option value="">Усі періоди</option>` + allPeriods.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+    document.getElementById("berthPort").innerHTML = `<option value="">Усі порти</option>` + allPorts.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+    document.getElementById("berthCargo").innerHTML = `<option value="">Усі вантажі</option>` + allCargos.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  }
+
+  function renderBerthsAndCalls() {
+    const period = document.getElementById("berthPeriod").value;
+    const port = document.getElementById("berthPort").value;
+    const cargo = document.getElementById("berthCargo").value;
+
+    const bRows = state.cargoByBerth.filter(r =>
+      (!period || (r.period_str || r.report_date) === period) &&
+      (!port || r.port_name === port) &&
+      (!cargo || r.cargo_name === cargo)
+    );
+
+    const sRows = state.shipCalls.filter(r =>
+      (!period || (r.period_str || r.call_date || r.report_date) === period) &&
+      (!port || r.port_name === port) &&
+      (!cargo || r.cargo_name === cargo)
+    );
+
+    const totBerthTons = bRows.reduce((s, r) => s + Number(r.volume || r.tonnage || 0), 0);
+    const uniqueBerths = new Set(bRows.map(r => `${r.port_name}::${r.berth_name || r.berth || "—"}`)).size;
+    const totalCalls = sRows.reduce((s, r) => s + Number(r.calls_count || r.vessels_count || 1), 0);
+    const avgPerBerth = uniqueBerths > 0 ? totBerthTons / uniqueBerths : 0;
+
+    setText("berthKpiTonnage", fmt2(totBerthTons));
+    setText("berthKpiCount", fmtInt(uniqueBerths));
+    setText("berthKpiCalls", fmtInt(totalCalls));
+    setText("berthKpiAvgPerBerth", `${fmt2(avgPerBerth)} тис. т`);
+
+    // Top 15 berths chart
+    const bAgg = new Map();
+    for (const r of bRows) {
+      const label = `${r.port_name || "Порт"} · Причал ${r.berth_name || r.berth || "—"}`;
+      bAgg.set(label, (bAgg.get(label) || 0) + Number(r.volume || r.tonnage || 0));
+    }
+    const topBerths = [...bAgg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15);
+    renderChart("berthsBar", "chartBerthsBar", {
+      type: "bar",
+      data: {
+        labels: topBerths.map(b => b[0]),
+        datasets: [{ label: "Обсяг, тис. т", data: topBerths.map(b => b[1]), backgroundColor: "#0f4c81", borderRadius: 4 }]
+      },
+      options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+    });
+
+    // Ship calls distribution chart
+    const sAgg = new Map();
+    for (const r of sRows) {
+      const key = r.direction || r.vessel_type || r.port_name || "Суднозаходи";
+      sAgg.set(key, (sAgg.get(key) || 0) + Number(r.calls_count || r.vessels_count || 1));
+    }
+    const sEntries = [...sAgg.entries()].sort((a, b) => b[1] - a[1]);
+    renderChart("shipCallsPie", "chartShipCallsPie", {
+      type: "doughnut",
+      data: {
+        labels: sEntries.map(e => e[0]),
+        datasets: [{ data: sEntries.map(e => e[1]), backgroundColor: ["#0f4c81", "#0ea5e9", "#10b981", "#f59e0b", "#6366f1", "#64748b"] }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, cutout: "58%" }
+    });
+
+    document.getElementById("berthTableBody").innerHTML = bRows.length
+      ? bRows.slice(0, 200).map(r => `
+          <tr>
+            <td>${esc(r.port_name || "—")}</td>
+            <td><strong>${esc(r.berth_name || r.berth || "—")}</strong></td>
+            <td>${esc(r.operator_name || "—")}</td>
+            <td>${esc(r.cargo_name || "—")}</td>
+            <td class="num tabular-nums">${fmt2(r.volume || r.tonnage || 0)}</td>
+          </tr>
+        `).join("")
+      : `<tr><td colspan="5" class="empty-cell">Дані Форми 13 ще не завантажені або відсутні за обраним фільтром.</td></tr>`;
+
+    document.getElementById("shipCallsTableBody").innerHTML = sRows.length
+      ? sRows.slice(0, 200).map(r => `
+          <tr>
+            <td class="tabular-nums">${esc(r.call_date || r.period_str || r.report_date || "—")}</td>
+            <td>${esc(r.port_name || "—")}</td>
+            <td>${esc(r.vessel_name || r.flag || "—")}</td>
+            <td>${esc(r.cargo_name || "—")}</td>
+            <td class="num tabular-nums">${fmt2(r.tonnage || r.cargo_tons || 0)}</td>
+          </tr>
+        `).join("")
+      : `<tr><td colspan="5" class="empty-cell">Дані Форми 12 ще не завантажені або відсутні за обраним фільтром.</td></tr>`;
+  }
+
+  // --- 3. OLAP MATRIX BUILDER ---
   function populateMatrixFilters() {
     const periods = [...new Set(state.cargoView.map(r => r.period_str).filter(Boolean))].sort().reverse();
     const units = [...new Set(state.cargoView.map(r => r.unit).filter(Boolean))];
     const pSel = document.getElementById("matPeriod");
     const uSel = document.getElementById("matUnit");
     const curP = pSel.value;
-    pSel.innerHTML = periods.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+    pSel.innerHTML = `<option value="">Усі періоди (сумарно)</option>` + periods.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
     if (periods.includes(curP)) pSel.value = curP;
+    else if (periods.length) pSel.value = periods[0];
 
     uSel.innerHTML = units.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join("");
     if (units.includes("тис. тонн")) uSel.value = "тис. тонн";
@@ -289,47 +695,130 @@
     const rowDim = document.getElementById("matRowDim").value;
     const colDim = document.getElementById("matColDim").value;
     const metric = document.getElementById("matMetric").value;
+    const useHeatmap = document.getElementById("matHeatmapChk").checked;
 
     const filtered = state.cargoView.filter(r => (!period || r.period_str === period) && (!unit || r.unit === unit));
     const totalAll = filtered.reduce((s, r) => s + Number(r.volume || 0), 0);
 
-    const calcVal = r => {
-      const v = Number(r.volume || 0);
-      if (metric === "yoy_diff") return v - Number(r.volume_prev_year || 0);
-      if (metric === "share") return totalAll > 0 ? (v / totalAll) * 100 : 0;
-      return v;
-    };
-
     const rowKeys = [...new Set(filtered.map(r => r[rowDim] || "Без деталізації"))];
     const colKeys = colDim === "none" ? ["Показник"] : [...new Set(filtered.map(r => r[colDim] || "Без деталізації"))];
 
-    const headers = [rowDim, ...colKeys, "Всього"];
+    const dimLabels = {
+      port_name: "Морський порт",
+      operator_name: "Портовий оператор",
+      cluster: "Кластер",
+      ownership_type: "Форма власності",
+      direction: "Напрямок",
+      group_level_1: "Група вантажів",
+      cargo_name: "Номенклатура вантажу"
+    };
+
+    const headers = [dimLabels[rowDim] || rowDim, ...colKeys, "Разом"];
+    const numericGrid = [];
     const bodyRows = [];
 
     for (const rk of rowKeys) {
-      let rowSum = 0;
+      const rowSubset = filtered.filter(r => (r[rowDim] || "Без деталізації") === rk);
+      let rowVol = 0;
+      let rowPrev = 0;
+      const rawNums = [];
       const cells = [rk];
+
       for (const ck of colKeys) {
-        const val = filtered
-          .filter(r => (r[rowDim] || "Без деталізації") === rk && (colDim === "none" || (r[colDim] || "Без деталізації") === ck))
-          .reduce((s, r) => s + calcVal(r), 0);
-        rowSum += val;
-        cells.push(metric === "share" ? `${val.toFixed(1)}%` : fmt2(val));
+        const cellRows = colDim === "none"
+          ? rowSubset
+          : rowSubset.filter(r => (r[colDim] || "Без деталізації") === ck);
+
+        const v = cellRows.reduce((s, r) => s + Number(r.volume || 0), 0);
+        const pv = cellRows.reduce((s, r) => s + Number(r.volume_prev_year || 0), 0);
+        rowVol += v;
+        rowPrev += pv;
+
+        let numVal = v;
+        let formatted = fmt2(v);
+        if (metric === "yoy_diff") {
+          numVal = v - pv;
+          formatted = `${numVal >= 0 ? "+" : ""}${fmt2(numVal)}`;
+        } else if (metric === "yoy_pct") {
+          numVal = pv > 0 ? ((v / pv) - 1) * 100 : 0;
+          formatted = pv > 0 ? `${numVal >= 0 ? "+" : ""}${numVal.toFixed(1)}%` : "—";
+        } else if (metric === "share") {
+          numVal = totalAll > 0 ? (v / totalAll) * 100 : 0;
+          formatted = `${numVal.toFixed(1)}%`;
+        }
+        rawNums.push(numVal);
+        cells.push(formatted);
       }
-      cells.push(metric === "share" ? `${rowSum.toFixed(1)}%` : fmt2(rowSum));
+
+      if (metric === "yoy_diff") {
+        const diff = rowVol - rowPrev;
+        cells.push(`${diff >= 0 ? "+" : ""}${fmt2(diff)}`);
+      } else if (metric === "yoy_pct") {
+        const pct = rowPrev > 0 ? ((rowVol / rowPrev) - 1) * 100 : 0;
+        cells.push(rowPrev > 0 ? `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%` : "—");
+      } else if (metric === "share") {
+        const sh = totalAll > 0 ? (rowVol / totalAll) * 100 : 0;
+        cells.push(`${sh.toFixed(1)}%`);
+      } else {
+        cells.push(fmt2(rowVol));
+      }
+
+      numericGrid.push(rawNums);
       bodyRows.push(cells);
     }
 
+    // Column totals
+    const colTotals = ["ПІДСУМОК"];
+    let grandVol = 0;
+    let grandPrev = 0;
+    for (const ck of colKeys) {
+      const colRows = colDim === "none"
+        ? filtered
+        : filtered.filter(r => (r[colDim] || "Без деталізації") === ck);
+      const cv = colRows.reduce((s, r) => s + Number(r.volume || 0), 0);
+      const cpv = colRows.reduce((s, r) => s + Number(r.volume_prev_year || 0), 0);
+      grandVol += cv;
+      grandPrev += cpv;
+
+      if (metric === "yoy_diff") colTotals.push(`${(cv - cpv) >= 0 ? "+" : ""}${fmt2(cv - cpv)}`);
+      else if (metric === "yoy_pct") colTotals.push(cpv > 0 ? `${(((cv / cpv) - 1) * 100).toFixed(1)}%` : "—");
+      else if (metric === "share") colTotals.push(totalAll > 0 ? `${((cv / totalAll) * 100).toFixed(1)}%` : "0.0%");
+      else colTotals.push(fmt2(cv));
+    }
+
+    if (metric === "yoy_diff") colTotals.push(`${(grandVol - grandPrev) >= 0 ? "+" : ""}${fmt2(grandVol - grandPrev)}`);
+    else if (metric === "yoy_pct") colTotals.push(grandPrev > 0 ? `${(((grandVol / grandPrev) - 1) * 100).toFixed(1)}%` : "—");
+    else if (metric === "share") colTotals.push("100.0%");
+    else colTotals.push(fmt2(grandVol));
+
     state.lastMatrixHeaders = headers;
-    state.lastMatrixRows = bodyRows;
+    state.lastMatrixRows = [...bodyRows, colTotals];
+
+    const flatMax = Math.max(1, ...numericGrid.flat().map(n => Math.abs(n)));
 
     document.getElementById("matrixThead").innerHTML = `<tr>${headers.map((h, i) => `<th class="${i > 0 ? "num" : ""}">${esc(h)}</th>`).join("")}</tr>`;
-    document.getElementById("matrixTbody").innerHTML = bodyRows.map(r =>
-      `<tr>${r.map((c, i) => `<td class="${esc(i > 0 ? "num tabular-nums" : "")}">${esc(c)}</td>`).join("")}</tr>`
+    document.getElementById("matrixTbody").innerHTML = bodyRows.map((r, rIdx) =>
+      `<tr>${r.map((c, cIdx) => {
+        if (cIdx === 0) return `<td><strong>${esc(c)}</strong></td>`;
+        const isTotalCol = cIdx === r.length - 1;
+        let bgStyle = "";
+        if (useHeatmap && !isTotalCol) {
+          const val = numericGrid[rIdx][cIdx - 1] || 0;
+          const alpha = Math.min(0.28, (Math.abs(val) / flatMax) * 0.28);
+          bgStyle = val < 0
+            ? `style="background: rgba(220, 38, 38, ${alpha.toFixed(3)})"`
+            : `style="background: rgba(14, 165, 233, ${alpha.toFixed(3)})"`;
+        }
+        return `<td class="num tabular-nums ${isTotalCol ? "col-total" : ""}" ${bgStyle}>${esc(c)}</td>`;
+      }).join("")}</tr>`
     ).join("");
+
+    document.getElementById("matrixTfoot").innerHTML = `
+      <tr class="total-row">${colTotals.map((c, i) => `<td class="${i > 0 ? "num tabular-nums" : ""}">${esc(c)}</td>`).join("")}</tr>
+    `;
   }
 
-  // --- 3. CORRIDORS ---
+  // --- 4. CORRIDORS ---
   function populateCorridorsFilters() {
     const clusters = [...new Set(state.corridorsCargo.map(r => r.cluster).filter(Boolean))].sort();
     const ports = [...new Set(state.corridorsCargo.map(r => r.port_name).filter(Boolean))].sort();
@@ -355,14 +844,16 @@
 
     const totAll = cc.filter(r => r.metric_type === "Всього").reduce((s, r) => s + Number(r.volume || 0), 0);
     const totGrain = cc.filter(r => r.metric_type === "Зерно").reduce((s, r) => s + Number(r.volume || 0), 0);
+    const grainShare = totAll > 0 ? (totGrain / totAll) * 100 : 0;
     const totVess = cv.reduce((s, r) => s + Number(r.vessels_count || 0), 0);
     const lastAtk = ca.length ? ca[ca.length - 1] : { objects_damaged: 0, vessels_damaged: 0, casualties: 0 };
 
     setText("corKpiTotal", fmt2(totAll));
     setText("corKpiGrain", fmt2(totGrain));
+    setText("corKpiGrainShare", `Частка зернових: ${grainShare.toFixed(1)}%`);
     setText("corKpiVessels", fmtInt(totVess));
     setText("corKpiAttacks", `${lastAtk.objects_damaged || 0} / ${lastAtk.vessels_damaged || 0}`);
-    setText("corKpiCasualties", `Постраждалих: ${lastAtk.casualties || 0}`);
+    setText("corKpiCasualties", `Постраждалих осіб: ${lastAtk.casualties || 0}`);
 
     const periods = [...new Set(cc.map(r => r.period_str).filter(Boolean))].sort();
     renderChart("corCargo", "chartCorridorsCargo", {
@@ -373,16 +864,18 @@
           {
             label: "Зерно",
             data: periods.map(p => cc.filter(r => r.period_str === p && r.metric_type === "Зерно").reduce((s, r) => s + Number(r.volume || 0), 0)),
-            backgroundColor: "#f59e0b"
+            backgroundColor: "#f59e0b",
+            borderRadius: 4
           },
           {
             label: "Інші вантажі (незернові)",
             data: periods.map(p => cc.filter(r => r.period_str === p && r.metric_type === "Інші вантажі (незернові)").reduce((s, r) => s + Number(r.volume || 0), 0)),
-            backgroundColor: "#0f4c81"
+            backgroundColor: "#0f4c81",
+            borderRadius: 4
           }
         ]
       },
-      options: { responsive: true, maintainAspectRatio: false }
+      options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true } } }
     });
 
     renderChart("corAttacks", "chartCorridorsAttacks", {
@@ -390,9 +883,9 @@
       data: {
         labels: ca.map(a => a.attack_date),
         datasets: [
-          { label: "Пошкоджені об'єкти", data: ca.map(a => a.objects_damaged), borderColor: "#dc2626" },
-          { label: "Пошкоджені судна", data: ca.map(a => a.vessels_damaged), borderColor: "#0f4c81" },
-          { label: "Постраждалі", data: ca.map(a => a.casualties), borderColor: "#f59e0b" }
+          { label: "Пошкоджені об'єкти", data: ca.map(a => a.objects_damaged), borderColor: "#dc2626", tension: 0.2 },
+          { label: "Пошкоджені судна", data: ca.map(a => a.vessels_damaged), borderColor: "#0f4c81", tension: 0.2 },
+          { label: "Постраждалі", data: ca.map(a => a.casualties), borderColor: "#f59e0b", tension: 0.2 }
         ]
       },
       options: { responsive: true, maintainAspectRatio: false }
@@ -411,19 +904,28 @@
     `).join("");
   }
 
-  // --- 4. REPORTS & AUDIT ---
+  // --- 5. REPORTS & AUDIT ---
   function populateReportsFilters() {
     const periods = [...new Set(state.cargoView.map(r => r.period_str).filter(Boolean))].sort().reverse();
+    const ports = [...new Set(state.cargoView.map(r => r.port_name).filter(Boolean))].sort();
     const sel = document.getElementById("repPeriod");
     const cur = sel.value;
     sel.innerHTML = periods.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
     if (periods.includes(cur)) sel.value = cur;
+
+    document.getElementById("repPort").innerHTML = `<option value="">Усі порти України</option>` + ports.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
   }
 
   function renderReport() {
     const period = document.getElementById("repPeriod").value;
+    const port = document.getElementById("repPort").value;
     const repType = document.getElementById("repType").value;
-    const tons = state.cargoView.filter(r => r.unit === "тис. тонн" && (!period || r.period_str === period));
+
+    const tons = state.cargoView.filter(r =>
+      r.unit === "тис. тонн" &&
+      (!period || r.period_str === period) &&
+      (!port || r.port_name === port)
+    );
     const totVol = tons.reduce((s, r) => s + Number(r.volume || 0), 0);
 
     const opMap = new Map();
@@ -440,7 +942,7 @@
     setText("repCr3", `${cr3.toFixed(1)}%`);
     setText("repCr5", `${cr5.toFixed(1)}%`);
     setText("repHhi", fmtInt(hhi));
-    setText("repHhiDesc", hhi > 2500 ? "висока концентрація" : (hhi >= 1500 ? "помірна концентрація" : "конкурентний ринок"));
+    setText("repHhiDesc", hhi > 2500 ? "Висока концентрація ринку" : (hhi >= 1500 ? "Помірна концентрація" : "Конкурентне середовище"));
 
     if (repType === "cargo") {
       const cMap = new Map();
@@ -454,6 +956,17 @@
       ]);
       state.lastReportHeaders = ["Номенклатура вантажу", "Обсяг, тис. т", "Частка, %"];
       state.lastReportRows = cRows;
+    } else if (repType === "ports") {
+      const pMap = new Map();
+      for (const r of tons) {
+        pMap.set(r.port_name, (pMap.get(r.port_name) || 0) + Number(r.volume || 0));
+      }
+      state.lastReportHeaders = ["Морський порт", "Обсяг, тис. т", "Частка, %"];
+      state.lastReportRows = [...pMap.entries()].sort((a, b) => b[1] - a[1]).map(([name, vol]) => [
+        name,
+        fmt2(vol),
+        totVol > 0 ? `${((vol / totVol) * 100).toFixed(1)}%` : "0.0%"
+      ]);
     } else {
       state.lastReportHeaders = ["Портовий оператор", "Обсяг, тис. т", "Частка, %"];
       state.lastReportRows = opList.map(o => [
@@ -465,11 +978,18 @@
 
     document.getElementById("reportThead").innerHTML = `<tr>${state.lastReportHeaders.map((h, i) => `<th class="${i > 0 ? "num" : ""}">${esc(h)}</th>`).join("")}</tr>`;
     document.getElementById("reportTbody").innerHTML = state.lastReportRows.map(r =>
-      `<tr>${r.map((c, i) => `<td class="${esc(i > 0 ? "num tabular-nums" : "")}">${esc(c)}</td>`).join("")}</tr>`
+      `<tr>${r.map((c, i) => `<td class="${i > 0 ? "num tabular-nums" : ""}">${esc(c)}</td>`).join("")}</tr>`
     ).join("");
+    document.getElementById("reportTfoot").innerHTML = `
+      <tr class="total-row">
+        <td>РАЗОМ</td>
+        <td class="num tabular-nums">${fmt2(totVol)}</td>
+        <td class="num tabular-nums">100.0%</td>
+      </tr>
+    `;
   }
 
-  // --- 5. DIRECTORIES ---
+  // --- 6. DIRECTORIES ---
   function renderDirectories() {
     document.getElementById("notesTableBody").innerHTML = (state.notes || []).map(n => `
       <tr>
@@ -490,7 +1010,7 @@
         <td>${esc(o.port_name || "—")}</td>
         <td>
           <select class="op-own-select">
-            ${ownOpts.map(opt => `<option value="${esc(opt)}" ${esc(o.ownership_type === opt ? "selected" : "")}>${esc(opt)}</option>`).join("")}
+            ${ownOpts.map(opt => `<option value="${esc(opt)}" ${o.ownership_type === opt ? "selected" : ""}>${esc(opt)}</option>`).join("")}
           </select>
         </td>
       </tr>
@@ -512,7 +1032,14 @@
       item.cargo_rows += 1;
       if (r.unit === "тис. тонн") item.total_tons += Number(r.volume || 0);
     }
-    const pSummary = [...periodMap.values()].sort((a, b) => b.report_date.localeCompare(a.report_date));
+    for (const v of state.vessels) {
+      if (periodMap.has(v.report_date)) periodMap.get(v.report_date).vessel_rows += 1;
+    }
+    for (const n of state.notes) {
+      if (periodMap.has(n.report_date)) periodMap.get(n.report_date).note_rows += 1;
+    }
+
+    const pSummary = [...periodMap.values()].sort((a, b) => String(b.report_date).localeCompare(String(a.report_date)));
     document.getElementById("periodsSummaryBody").innerHTML = pSummary.map(p => `
       <tr>
         <td class="tabular-nums">${esc(p.report_date)}</td>
@@ -531,7 +1058,7 @@
 
   // --- EVENTS ---
   document.getElementById("skipSplashBtn").addEventListener("click", hideSplash);
-  setTimeout(hideSplash, 900);
+  setTimeout(hideSplash, 700);
 
   document.getElementById("loginForm").addEventListener("submit", async e => {
     e.preventDefault();
@@ -566,6 +1093,7 @@
       const target = btn.dataset.page;
       document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
       document.getElementById(`page-${target}`).classList.add("active");
+      setText("activePageTitle", PAGE_TITLES[target] || "DataPort BI");
     });
   });
 
@@ -578,20 +1106,89 @@
     });
   });
 
-  ["dashPeriod", "dashCluster", "dashPort", "dashDirection"].forEach(id => {
+  // Period mode presets (Single / YTD / All)
+  document.querySelectorAll(".preset-chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".preset-chip").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.bi.periodMode = btn.dataset.periodMode;
+      renderDashboard();
+    });
+  });
+
+  // Trend chart mode toggle
+  document.querySelectorAll("[data-trend-mode]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-trend-mode]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.bi.trendMode = btn.dataset.trendMode;
+      renderDashboard();
+    });
+  });
+
+  // Global search & Reset
+  document.getElementById("globalQuickSearch").addEventListener("input", e => {
+    state.bi.quickSearch = e.target.value;
+    renderCrossFilterChips();
+    renderDashboard();
+  });
+
+  document.getElementById("resetAllFiltersBtn").addEventListener("click", resetAllFilters);
+
+  // Sortable operators table
+  document.querySelectorAll("#dashOperatorsTable th.sortable").forEach(th => {
+    th.addEventListener("click", () => {
+      const field = th.dataset.sort;
+      if (state.bi.opSort.field === field) {
+        state.bi.opSort.dir = state.bi.opSort.dir === "asc" ? "desc" : "asc";
+      } else {
+        state.bi.opSort = { field, dir: field === "operator_name" || field === "port_name" ? "asc" : "desc" };
+      }
+      renderDashboard();
+    });
+  });
+
+  // Chart PNG export
+  document.querySelectorAll("[data-export-chart]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const ch = charts[btn.dataset.exportChart];
+      if (!ch) return;
+      const a = document.createElement("a");
+      a.href = ch.toBase64Image();
+      a.download = `dataport_${btn.dataset.exportChart}.png`;
+      a.click();
+    });
+  });
+
+  ["dashPeriod", "dashCluster", "dashPort", "dashDirection", "dashCargoGroup"].forEach(id => {
     document.getElementById(id).addEventListener("change", renderDashboard);
   });
-  ["matPeriod", "matUnit", "matRowDim", "matColDim", "matMetric"].forEach(id => {
+  ["berthPeriod", "berthPort", "berthCargo"].forEach(id => {
+    document.getElementById(id).addEventListener("change", renderBerthsAndCalls);
+  });
+  ["matPeriod", "matUnit", "matRowDim", "matColDim", "matMetric", "matHeatmapChk"].forEach(id => {
     document.getElementById(id).addEventListener("change", renderMatrix);
   });
   ["corCluster", "corPort", "corMetric"].forEach(id => {
     document.getElementById(id).addEventListener("change", renderCorridors);
   });
-  ["repPeriod", "repType"].forEach(id => {
+  ["repPeriod", "repPort", "repType"].forEach(id => {
     document.getElementById(id).addEventListener("change", renderReport);
   });
 
   document.getElementById("reloadDbBtn").addEventListener("click", refreshAllData);
+
+  document.getElementById("exportDashOpsXlsxBtn").addEventListener("click", () => {
+    const rows = state.lastDashOps.map(o => ({
+      "Портовий оператор": o.operator_name,
+      "Порт": o.port_name,
+      "Форма власності": o.ownership_type,
+      "Обсяг, тис. т": Number(o.volume.toFixed(2)),
+      "Минулий рік, тис. т": Number(o.prev_year.toFixed(2)),
+      "Частка, %": Number(o.share.toFixed(1))
+    }));
+    window.PortReportsJS.exportRowsToXlsx(rows, "dataport_operators_ranking.xlsx", "Оператори");
+  });
 
   document.getElementById("exportMatrixXlsxBtn").addEventListener("click", () => {
     const objs = state.lastMatrixRows.map(r => {
@@ -604,8 +1201,8 @@
 
   document.getElementById("exportMatrixPdfBtn").addEventListener("click", () => {
     window.PortReportsJS.exportTableToPdf(
-      "Зведена матриця вантажообігу",
-      `Період: ${document.getElementById("matPeriod").value || "усі"}`,
+      "Зведена OLAP-матриця вантажообігу",
+      `Період: ${document.getElementById("matPeriod").value || "усі періоди"}`,
       state.lastMatrixHeaders,
       state.lastMatrixRows,
       "port_matrix.pdf",
@@ -624,8 +1221,8 @@
 
   document.getElementById("downloadReportPdfBtn").addEventListener("click", () => {
     window.PortReportsJS.exportTableToPdf(
-      "Аналітичний звіт по морських портах",
-      `Період: ${document.getElementById("repPeriod").value || "усі"}`,
+      "Аналітичний звіт по морських портах України",
+      `Період: ${document.getElementById("repPeriod").value || "усі"} · Порт: ${document.getElementById("repPort").value || "Усі порти"}`,
       state.lastReportHeaders,
       state.lastReportRows,
       "port_audit_report.pdf",
@@ -642,48 +1239,34 @@
       return;
     }
 
-    logEl.innerHTML = "<div>Обробка файлів...</div>";
+    logEl.innerHTML = "<div>Виконується ETL-обробка файлів...</div>";
     const lines = [];
     for (const file of input.files) {
       try {
         const res = await window.ExcelParserJS.parseExcelFile(file, incPrev);
         if (res.skipped) {
           lines.push(`<div><strong>${esc(file.name)}</strong> — пропущено</div>`);
-          for (const w of (res.warnings || [])) {
-            lines.push(`<div style="color:#d97706;">⚠️ ${esc(w)}</div>`);
-          }
+          for (const w of (res.warnings || [])) lines.push(`<div style="color:#d97706;">⚠️ ${esc(w)}</div>`);
         } else if (res.fileType === "форма-12") {
-          lines.push(`<div><strong>${esc(file.name)}</strong> (Форма 12): судозаходів = <b>${(res.records || []).length}</b>, попереджень = ${(res.warnings || []).length}</div>`);
-          for (const w of (res.warnings || []).slice(0, 20)) {
-            lines.push(`<div style="color:#d97706;">⚠️ ${esc(w)}</div>`);
-          }
-          if (saveToDb && res.records && res.records.length) {
+          lines.push(`<div><strong>${esc(file.name)}</strong> (Форма 12): суднозаходів = <b>${(res.records || []).length}</b></div>`);
+          if (saveToDb && res.records?.length) {
             const cnt = await DB.saveShipCallsToSupabase(res.records);
             lines.push(`<div style="color:#16a34a;">✅ Записано у fact_ship_calls: ${cnt} рядків</div>`);
           }
         } else if (res.fileType === "форма-13") {
-          lines.push(`<div><strong>${esc(file.name)}</strong> (Форма 13): рядків по причалах = <b>${(res.records || []).length}</b>, попереджень = ${(res.warnings || []).length}</div>`);
-          for (const w of (res.warnings || []).slice(0, 20)) {
-            lines.push(`<div style="color:#d97706;">⚠️ ${esc(w)}</div>`);
-          }
-          if (saveToDb && res.records && res.records.length) {
+          lines.push(`<div><strong>${esc(file.name)}</strong> (Форма 13): рядків по причалах = <b>${(res.records || []).length}</b></div>`);
+          if (saveToDb && res.records?.length) {
             const cnt = await DB.saveCargoByBerthToSupabase(res.records);
             lines.push(`<div style="color:#16a34a;">✅ Записано у fact_cargo_by_berth: ${cnt} рядків</div>`);
           }
         } else if (res.fileType === "23-м") {
-          lines.push(`<div><strong>${esc(file.name)}</strong> (23-м): розпізнано рядків = <b>${res.records.length}</b>, попереджень = ${res.warnings.length}</div>`);
-          for (const w of res.warnings.slice(0, 20)) {
-            lines.push(`<div style="color:#d97706;">⚠️ ${esc(w)}</div>`);
-          }
+          lines.push(`<div><strong>${esc(file.name)}</strong> (23-м): розпізнано рядків = <b>${res.records.length}</b></div>`);
           if (saveToDb) {
             const ins = await DB.syncAndSaveCargo(res.records);
             lines.push(`<div style="color:#16a34a;">✅ Записано у fact_cargo_turnover: ${ins} рядків</div>`);
           }
         } else if (res.fileType === "25-вод") {
           lines.push(`<div><strong>${esc(file.name)}</strong> (25-вод): суднозаходів = <b>${res.vessels.length}</b>, приміток = <b>${res.notes.length}</b></div>`);
-          for (const w of (res.warnings || []).slice(0, 20)) {
-            lines.push(`<div style="color:#d97706;">⚠️ ${esc(w)}</div>`);
-          }
           if (saveToDb) {
             const s25 = await DB.save25VodToSupabase(res.vessels, res.notes);
             lines.push(`<div style="color:#16a34a;">✅ Збережено у Supabase: суднозаходів ${s25.vCount}, приміток ${s25.nCount}</div>`);
@@ -740,9 +1323,6 @@
     }
   });
 
-  if (isAuthed()) {
-    showApp();
-  } else {
-    showAuth();
-  }
+  if (isAuthed()) showApp();
+  else showAuth();
 })();
