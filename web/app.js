@@ -1,6 +1,6 @@
 // DataPort BI — Аналітичний рушій, крос-фільтрація, візуалізація та ETL
 (function () {
-  const DB = window.DataPortDB;
+  const DB = window.DataPortDB || {};
 
   function esc(v) {
     return String(v ?? "").replace(/[&<>"']/g, ch => (
@@ -31,10 +31,9 @@
     shipCalls: [],
     cargoByBerth: [],
     pendingPage: null,
-    // BI стан фільтрів та крос-виділень
     bi: {
-      periodMode: "single", // single | ytd | all
-      trendMode: "directions", // directions | total_yoy
+      periodMode: "single",
+      trendMode: "directions",
       quickSearch: "",
       cross: {
         port_name: "",
@@ -67,7 +66,6 @@
     return Math.round(Number(n || 0)).toLocaleString("uk-UA");
   }
 
-  // --- НОРМАЛІЗАЦІЯ ПОЛІВ ФОРМ 12 ТА 13 ---
   function normalizeBerthRows(rows) {
     return (rows || []).map(r => {
       const yr = r.report_year ?? "";
@@ -113,8 +111,14 @@
     return { text: `${sign}${pct.toFixed(1)}%`, cls };
   }
 
+  // Показуємо екран входу зі сценою, поки користувач явно не увійде в поточній сесії
   function isAuthed() {
-    return !DB.isSupabaseConfigured() || DB.hasSession();
+    if (sessionStorage.getItem("dataport_session_active") === "1") {
+      return typeof DB.isSupabaseConfigured === "function"
+        ? (!DB.isSupabaseConfigured() || (typeof DB.hasSession === "function" && DB.hasSession()))
+        : true;
+    }
+    return false;
   }
 
   function hideSplash() {
@@ -139,21 +143,31 @@
   }
 
   function showAuth(errText = "") {
-    document.getElementById("appShell").classList.remove("visible");
-    document.getElementById("authGate").style.display = "flex";
+    sessionStorage.removeItem("dataport_session_active");
+    const shell = document.getElementById("appShell");
+    const gate = document.getElementById("authGate");
+    if (shell) shell.classList.remove("visible");
+    if (gate) gate.style.display = "flex";
+
     const errEl = document.getElementById("authError");
-    if (errText) {
-      errEl.textContent = errText;
-      errEl.style.display = "block";
-    } else {
-      errEl.textContent = "";
-      errEl.style.display = "none";
+    if (errEl) {
+      if (errText) {
+        errEl.textContent = errText;
+        errEl.style.display = "block";
+      } else {
+        errEl.textContent = "";
+        errEl.style.display = "none";
+      }
     }
   }
 
   async function showApp() {
-    document.getElementById("authGate").style.display = "none";
-    document.getElementById("appShell").classList.add("visible");
+    sessionStorage.setItem("dataport_session_active", "1");
+    const gate = document.getElementById("authGate");
+    const shell = document.getElementById("appShell");
+    if (gate) gate.style.display = "none";
+    if (shell) shell.classList.add("visible");
+
     await refreshAllData();
     if (state.pendingPage) {
       const target = state.pendingPage;
@@ -169,7 +183,6 @@
     el.style.display = msg ? "block" : "none";
   }
 
-  // --- CROSS-FILTERING ENGINE ---
   function toggleCrossFilter(key, value) {
     if (!value) return;
     state.bi.cross[key] = state.bi.cross[key] === value ? "" : value;
@@ -241,8 +254,8 @@
 
   async function refreshAllData() {
     try {
-      const data = await DB.loadAllData();
-      state.source = data.source;
+      const data = typeof DB.loadAllData === "function" ? await DB.loadAllData() : { source: "none" };
+      state.source = data.source || "none";
       state.cargoView = data.cargoView || [];
       state.vessels = data.vessels || [];
       state.notes = data.notes || [];
@@ -254,13 +267,15 @@
       state.cargoByBerth = normalizeBerthRows(data.cargoByBerth || []);
 
       const badge = document.getElementById("dbStatusBadge");
-      if (data.source === "supabase") {
-        const u = DB.getUser();
-        badge.textContent = `🟢 Live Supabase · ${u ? u.email : "Аналітик"}`;
-        showNotice("");
-      } else {
-        badge.textContent = "🟡 Демо-модель (налаштуйте config.js)";
-        showNotice("Активний демонстраційний набір даних. Для роботи з реальною базою вкажіть ключі у config.js.");
+      if (badge) {
+        if (data.source === "supabase") {
+          const u = typeof DB.getUser === "function" ? DB.getUser() : null;
+          badge.textContent = `🟢 Live Supabase · ${u ? u.email : "Аналітик"}`;
+          showNotice("");
+        } else {
+          badge.textContent = "🟡 Демо-модель (налаштуйте config.js)";
+          showNotice("Активний демонстраційний набір даних. Для роботи з реальною базою вкажіть ключі у config.js.");
+        }
       }
 
       populateDashboardFilters();
@@ -298,7 +313,6 @@
     return String(rowPeriod).startsWith(selYear) && String(rowPeriod) <= String(selectedPeriod);
   }
 
-  // --- 1. EXECUTIVE DASHBOARD ---
   function populateDashboardFilters() {
     const periods = [...new Set(state.cargoView.map(r => r.period_str).filter(Boolean))].sort().reverse();
     const clusters = [...new Set(state.cargoView.map(r => r.cluster).filter(Boolean))].sort();
@@ -307,22 +321,28 @@
     const groups = [...new Set(state.cargoView.map(r => r.group_level_1).filter(Boolean))].sort();
 
     const pSel = document.getElementById("dashPeriod");
-    const prevP = pSel.value;
-    pSel.innerHTML = periods.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
-    if (periods.includes(prevP)) pSel.value = prevP;
+    if (pSel) {
+      const prevP = pSel.value;
+      pSel.innerHTML = periods.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+      if (periods.includes(prevP)) pSel.value = prevP;
+    }
 
-    document.getElementById("dashCluster").innerHTML = `<option value="">Усі кластери</option>` + clusters.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
-    document.getElementById("dashPort").innerHTML = `<option value="">Усі порти</option>` + ports.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
-    document.getElementById("dashDirection").innerHTML = `<option value="">Усі напрямки</option>` + dirs.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
-    document.getElementById("dashCargoGroup").innerHTML = `<option value="">Усі групи вантажів</option>` + groups.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join("");
+    const fillSel = (id, defLabel, items) => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = `<option value="">${esc(defLabel)}</option>` + items.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+    };
+    fillSel("dashCluster", "Усі кластери", clusters);
+    fillSel("dashPort", "Усі порти", ports);
+    fillSel("dashDirection", "Усі напрямки", dirs);
+    fillSel("dashCargoGroup", "Усі групи вантажів", groups);
   }
 
   function renderDashboard() {
-    const period = document.getElementById("dashPeriod").value;
-    const cluster = document.getElementById("dashCluster").value;
-    const port = document.getElementById("dashPort").value;
-    const dir = document.getElementById("dashDirection").value;
-    const cargoGroup = document.getElementById("dashCargoGroup").value;
+    const period = document.getElementById("dashPeriod")?.value || "";
+    const cluster = document.getElementById("dashCluster")?.value || "";
+    const port = document.getElementById("dashPort")?.value || "";
+    const dir = document.getElementById("dashDirection")?.value || "";
+    const cargoGroup = document.getElementById("dashCargoGroup")?.value || "";
     const q = state.bi.quickSearch.trim().toLowerCase();
     const xf = state.bi.cross;
 
@@ -580,45 +600,50 @@
     state.lastDashOps = opList;
     const maxShare = opList.length ? Math.max(...opList.map(o => o.share)) : 100;
 
-    document.getElementById("dashOperatorsBody").innerHTML = opList.map(o => {
-      const d = fmtDelta(o.volume, o.prev_year);
-      const isSelected = xf.operator_name === o.operator_name;
-      const barW = maxShare > 0 ? Math.min(100, (o.share / maxShare) * 100) : 0;
-      return `
-        <tr class="clickable-row ${isSelected ? "is-selected" : ""}" data-op-name="${esc(o.operator_name)}">
-          <td><strong>${esc(o.operator_name)}</strong></td>
-          <td>${esc(o.port_name)}</td>
-          <td><span class="pill-tag">${esc(o.ownership_type)}</span></td>
-          <td class="num tabular-nums">${fmt2(o.volume)}</td>
-          <td class="num tabular-nums">${fmt2(o.prev_year)}</td>
-          <td class="num tabular-nums"><span class="${d.cls}">${d.text}</span></td>
-          <td class="num tabular-nums">
-            <div class="bar-cell">
-              <span>${o.share.toFixed(1)}%</span>
-              <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${barW.toFixed(1)}%"></div></div>
-            </div>
-          </td>
-        </tr>
-      `;
-    }).join("");
+    const opsBody = document.getElementById("dashOperatorsBody");
+    if (opsBody) {
+      opsBody.innerHTML = opList.map(o => {
+        const d = fmtDelta(o.volume, o.prev_year);
+        const isSelected = xf.operator_name === o.operator_name;
+        const barW = maxShare > 0 ? Math.min(100, (o.share / maxShare) * 100) : 0;
+        return `
+          <tr class="clickable-row ${isSelected ? "is-selected" : ""}" data-op-name="${esc(o.operator_name)}">
+            <td><strong>${esc(o.operator_name)}</strong></td>
+            <td>${esc(o.port_name)}</td>
+            <td><span class="pill-tag">${esc(o.ownership_type)}</span></td>
+            <td class="num tabular-nums">${fmt2(o.volume)}</td>
+            <td class="num tabular-nums">${fmt2(o.prev_year)}</td>
+            <td class="num tabular-nums"><span class="${d.cls}">${d.text}</span></td>
+            <td class="num tabular-nums">
+              <div class="bar-cell">
+                <span>${o.share.toFixed(1)}%</span>
+                <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${barW.toFixed(1)}%"></div></div>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      opsBody.querySelectorAll("tr").forEach(tr => {
+        tr.addEventListener("click", () => toggleCrossFilter("operator_name", tr.dataset.opName));
+      });
+    }
 
     const totDelta = fmtDelta(totVol, prevY);
-    document.getElementById("dashOperatorsFoot").innerHTML = `
-      <tr class="total-row">
-        <td colspan="3">Разом по зрізу (${opList.length} позицій)</td>
-        <td class="num tabular-nums">${fmt2(totVol)}</td>
-        <td class="num tabular-nums">${fmt2(prevY)}</td>
-        <td class="num tabular-nums"><span class="${totDelta.cls}">${totDelta.text}</span></td>
-        <td class="num tabular-nums">100.0%</td>
-      </tr>
-    `;
-
-    document.querySelectorAll("#dashOperatorsBody tr").forEach(tr => {
-      tr.addEventListener("click", () => toggleCrossFilter("operator_name", tr.dataset.opName));
-    });
+    const opsFoot = document.getElementById("dashOperatorsFoot");
+    if (opsFoot) {
+      opsFoot.innerHTML = `
+        <tr class="total-row">
+          <td colspan="3">Разом по зрізу (${opList.length} позицій)</td>
+          <td class="num tabular-nums">${fmt2(totVol)}</td>
+          <td class="num tabular-nums">${fmt2(prevY)}</td>
+          <td class="num tabular-nums"><span class="${totDelta.cls}">${totDelta.text}</span></td>
+          <td class="num tabular-nums">100.0%</td>
+        </tr>
+      `;
+    }
   }
 
-  // --- 2. BERTHS & SHIP CALLS (FORMS 12 & 13) ---
   function populateBerthsFilters() {
     const allPeriods = [...new Set([
       ...state.cargoByBerth.map(r => r.period_str || r.report_date),
@@ -635,15 +660,19 @@
       ...state.shipCalls.map(r => r.cargo_name)
     ].filter(Boolean))].sort();
 
-    document.getElementById("berthPeriod").innerHTML = `<option value="">Усі періоди</option>` + allPeriods.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
-    document.getElementById("berthPort").innerHTML = `<option value="">Усі порти</option>` + allPorts.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
-    document.getElementById("berthCargo").innerHTML = `<option value="">Усі вантажі</option>` + allCargos.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    const fill = (id, defLabel, arr) => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = `<option value="">${esc(defLabel)}</option>` + arr.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+    };
+    fill("berthPeriod", "Усі періоди", allPeriods);
+    fill("berthPort", "Усі порти", allPorts);
+    fill("berthCargo", "Усі вантажі", allCargos);
   }
 
   function renderBerthsAndCalls() {
-    const period = document.getElementById("berthPeriod").value;
-    const port = document.getElementById("berthPort").value;
-    const cargo = document.getElementById("berthCargo").value;
+    const period = document.getElementById("berthPeriod")?.value || "";
+    const port = document.getElementById("berthPort")?.value || "";
+    const cargo = document.getElementById("berthCargo")?.value || "";
 
     const bRows = state.cargoByBerth.filter(r =>
       (!period || (r.period_str || r.report_date) === period) &&
@@ -697,53 +726,61 @@
       options: { responsive: true, maintainAspectRatio: false, cutout: "58%" }
     });
 
-    document.getElementById("berthTableBody").innerHTML = bRows.length
-      ? bRows.slice(0, 200).map(r => `
-          <tr>
-            <td>${esc(r.port_name || "—")}</td>
-            <td><strong>${esc(r.berth_name || r.berth || "—")}</strong></td>
-            <td>${esc(r.operator_name || "—")}</td>
-            <td>${esc(r.cargo_name || "—")}</td>
-            <td class="num tabular-nums">${fmt2(r.volume || r.tonnage || 0)}</td>
-          </tr>
-        `).join("")
-      : `<tr><td colspan="5" class="empty-cell">Дані Форми 13 ще не завантажені або відсутні за обраним фільтром.</td></tr>`;
+    const btBody = document.getElementById("berthTableBody");
+    if (btBody) {
+      btBody.innerHTML = bRows.length
+        ? bRows.slice(0, 200).map(r => `
+            <tr>
+              <td>${esc(r.port_name || "—")}</td>
+              <td><strong>${esc(r.berth_name || r.berth || "—")}</strong></td>
+              <td>${esc(r.operator_name || "—")}</td>
+              <td>${esc(r.cargo_name || "—")}</td>
+              <td class="num tabular-nums">${fmt2(r.volume || r.tonnage || 0)}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="5" class="empty-cell">Дані Форми 13 ще не завантажені або відсутні за обраним фільтром.</td></tr>`;
+    }
 
-    document.getElementById("shipCallsTableBody").innerHTML = sRows.length
-      ? sRows.slice(0, 200).map(r => `
-          <tr>
-            <td class="tabular-nums">${esc(r.call_date || r.period_str || r.report_date || "—")}</td>
-            <td>${esc(r.port_name || "—")}</td>
-            <td>${esc(r.vessel_name || r.flag || "—")}</td>
-            <td>${esc(r.cargo_name || "—")}</td>
-            <td class="num tabular-nums">${fmt2(r.tonnage || r.cargo_tons || 0)}</td>
-          </tr>
-        `).join("")
-      : `<tr><td colspan="5" class="empty-cell">Дані Форми 12 ще не завантажені або відсутні за обраним фільтром.</td></tr>`;
+    const scBody = document.getElementById("shipCallsTableBody");
+    if (scBody) {
+      scBody.innerHTML = sRows.length
+        ? sRows.slice(0, 200).map(r => `
+            <tr>
+              <td class="tabular-nums">${esc(r.call_date || r.period_str || r.report_date || "—")}</td>
+              <td>${esc(r.port_name || "—")}</td>
+              <td>${esc(r.vessel_name || r.flag || "—")}</td>
+              <td>${esc(r.cargo_name || "—")}</td>
+              <td class="num tabular-nums">${fmt2(r.tonnage || r.cargo_tons || 0)}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="5" class="empty-cell">Дані Форми 12 ще не завантажені або відсутні за обраним фільтром.</td></tr>`;
+    }
   }
 
-  // --- 3. OLAP MATRIX BUILDER ---
   function populateMatrixFilters() {
     const periods = [...new Set(state.cargoView.map(r => r.period_str).filter(Boolean))].sort().reverse();
     const units = [...new Set(state.cargoView.map(r => r.unit).filter(Boolean))];
     const pSel = document.getElementById("matPeriod");
     const uSel = document.getElementById("matUnit");
-    const curP = pSel.value;
-    pSel.innerHTML = `<option value="">Усі періоди (сумарно)</option>` + periods.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
-    if (periods.includes(curP)) pSel.value = curP;
-    else if (periods.length) pSel.value = periods[0];
-
-    uSel.innerHTML = units.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join("");
-    if (units.includes("тис. тонн")) uSel.value = "тис. тонн";
+    if (pSel) {
+      const curP = pSel.value;
+      pSel.innerHTML = `<option value="">Усі періоди (сумарно)</option>` + periods.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+      if (periods.includes(curP)) pSel.value = curP;
+      else if (periods.length) pSel.value = periods[0];
+    }
+    if (uSel) {
+      uSel.innerHTML = units.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join("");
+      if (units.includes("тис. тонн")) uSel.value = "тис. тонн";
+    }
   }
 
   function renderMatrix() {
-    const period = document.getElementById("matPeriod").value;
-    const unit = document.getElementById("matUnit").value;
-    const rowDim = document.getElementById("matRowDim").value;
-    const colDim = document.getElementById("matColDim").value;
-    const metric = document.getElementById("matMetric").value;
-    const useHeatmap = document.getElementById("matHeatmapChk").checked;
+    const period = document.getElementById("matPeriod")?.value || "";
+    const unit = document.getElementById("matUnit")?.value || "";
+    const rowDim = document.getElementById("matRowDim")?.value || "port_name";
+    const colDim = document.getElementById("matColDim")?.value || "direction";
+    const metric = document.getElementById("matMetric")?.value || "volume";
+    const useHeatmap = Boolean(document.getElementById("matHeatmapChk")?.checked);
 
     const filtered = state.cargoView.filter(r => (!period || r.period_str === period) && (!unit || r.unit === unit));
     const totalAll = filtered.reduce((s, r) => s + Number(r.volume || 0), 0);
@@ -843,40 +880,47 @@
 
     const flatMax = Math.max(1, ...numericGrid.flat().map(n => Math.abs(n)));
 
-    document.getElementById("matrixThead").innerHTML = `<tr>${headers.map((h, i) => `<th class="${i > 0 ? "num" : ""}">${esc(h)}</th>`).join("")}</tr>`;
-    document.getElementById("matrixTbody").innerHTML = bodyRows.map((r, rIdx) =>
-      `<tr>${r.map((c, cIdx) => {
-        if (cIdx === 0) return `<td><strong>${esc(c)}</strong></td>`;
-        const isTotalCol = cIdx === r.length - 1;
-        let bgStyle = "";
-        if (useHeatmap && !isTotalCol) {
-          const val = numericGrid[rIdx][cIdx - 1] || 0;
-          const alpha = Math.min(0.28, (Math.abs(val) / flatMax) * 0.28);
-          bgStyle = val < 0
-            ? `style="background: rgba(220, 38, 38, ${alpha.toFixed(3)})"`
-            : `style="background: rgba(14, 165, 233, ${alpha.toFixed(3)})"`;
-        }
-        return `<td class="num tabular-nums ${isTotalCol ? "col-total" : ""}" ${bgStyle}>${esc(c)}</td>`;
-      }).join("")}</tr>`
-    ).join("");
-
-    document.getElementById("matrixTfoot").innerHTML = `
-      <tr class="total-row">${colTotals.map((c, i) => `<td class="${i > 0 ? "num tabular-nums" : ""}">${esc(c)}</td>`).join("")}</tr>
-    `;
+    const thead = document.getElementById("matrixThead");
+    const tbody = document.getElementById("matrixTbody");
+    const tfoot = document.getElementById("matrixTfoot");
+    if (thead) thead.innerHTML = `<tr>${headers.map((h, i) => `<th class="${i > 0 ? "num" : ""}">${esc(h)}</th>`).join("")}</tr>`;
+    if (tbody) {
+      tbody.innerHTML = bodyRows.map((r, rIdx) =>
+        `<tr>${r.map((c, cIdx) => {
+          if (cIdx === 0) return `<td><strong>${esc(c)}</strong></td>`;
+          const isTotalCol = cIdx === r.length - 1;
+          let bgStyle = "";
+          if (useHeatmap && !isTotalCol) {
+            const val = numericGrid[rIdx][cIdx - 1] || 0;
+            const alpha = Math.min(0.28, (Math.abs(val) / flatMax) * 0.28);
+            bgStyle = val < 0
+              ? `style="background: rgba(220, 38, 38, ${alpha.toFixed(3)})"`
+              : `style="background: rgba(14, 165, 233, ${alpha.toFixed(3)})"`;
+          }
+          return `<td class="num tabular-nums ${isTotalCol ? "col-total" : ""}" ${bgStyle}>${esc(c)}</td>`;
+        }).join("")}</tr>`
+      ).join("");
+    }
+    if (tfoot) {
+      tfoot.innerHTML = `
+        <tr class="total-row">${colTotals.map((c, i) => `<td class="${i > 0 ? "num tabular-nums" : ""}">${esc(c)}</td>`).join("")}</tr>
+      `;
+    }
   }
 
-  // --- 4. CORRIDORS ---
   function populateCorridorsFilters() {
     const clusters = [...new Set(state.corridorsCargo.map(r => r.cluster).filter(Boolean))].sort();
     const ports = [...new Set(state.corridorsCargo.map(r => r.port_name).filter(Boolean))].sort();
-    document.getElementById("corCluster").innerHTML = `<option value="">Усі кластери</option>` + clusters.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
-    document.getElementById("corPort").innerHTML = `<option value="">Усі порти</option>` + ports.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+    const cSel = document.getElementById("corCluster");
+    const pSel = document.getElementById("corPort");
+    if (cSel) cSel.innerHTML = `<option value="">Усі кластери</option>` + clusters.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    if (pSel) pSel.innerHTML = `<option value="">Усі порти</option>` + ports.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
   }
 
   function renderCorridors() {
-    const cluster = document.getElementById("corCluster").value;
-    const port = document.getElementById("corPort").value;
-    const mType = document.getElementById("corMetric").value;
+    const cluster = document.getElementById("corCluster")?.value || "";
+    const port = document.getElementById("corPort")?.value || "";
+    const mType = document.getElementById("corMetric")?.value || "";
 
     const cc = state.corridorsCargo.filter(r =>
       (!cluster || r.cluster === cluster) &&
@@ -938,35 +982,41 @@
       options: { responsive: true, maintainAspectRatio: false }
     });
 
-    document.getElementById("attacksTableBody").innerHTML = ca.map(a => `
-      <tr>
-        <td class="tabular-nums">${esc(a.attack_date)}</td>
-        <td class="num tabular-nums">${esc(a.objects_damaged)}</td>
-        <td class="num tabular-nums">${esc(a.delta_objects >= 0 ? "+" : "")}${esc(a.delta_objects)}</td>
-        <td class="num tabular-nums">${esc(a.vessels_damaged)}</td>
-        <td class="num tabular-nums">${esc(a.delta_vessels >= 0 ? "+" : "")}${esc(a.delta_vessels)}</td>
-        <td class="num tabular-nums">${esc(a.casualties)}</td>
-        <td class="num tabular-nums">${esc(a.delta_casualties >= 0 ? "+" : "")}${esc(a.delta_casualties)}</td>
-      </tr>
-    `).join("");
+    const atkBody = document.getElementById("attacksTableBody");
+    if (atkBody) {
+      atkBody.innerHTML = ca.map(a => `
+        <tr>
+          <td class="tabular-nums">${esc(a.attack_date)}</td>
+          <td class="num tabular-nums">${esc(a.objects_damaged)}</td>
+          <td class="num tabular-nums">${esc(a.delta_objects >= 0 ? "+" : "")}${esc(a.delta_objects)}</td>
+          <td class="num tabular-nums">${esc(a.vessels_damaged)}</td>
+          <td class="num tabular-nums">${esc(a.delta_vessels >= 0 ? "+" : "")}${esc(a.delta_vessels)}</td>
+          <td class="num tabular-nums">${esc(a.casualties)}</td>
+          <td class="num tabular-nums">${esc(a.delta_casualties >= 0 ? "+" : "")}${esc(a.delta_casualties)}</td>
+        </tr>
+      `).join("");
+    }
   }
 
-  // --- 5. REPORTS & AUDIT ---
   function populateReportsFilters() {
     const periods = [...new Set(state.cargoView.map(r => r.period_str).filter(Boolean))].sort().reverse();
     const ports = [...new Set(state.cargoView.map(r => r.port_name).filter(Boolean))].sort();
     const sel = document.getElementById("repPeriod");
-    const cur = sel.value;
-    sel.innerHTML = periods.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
-    if (periods.includes(cur)) sel.value = cur;
-
-    document.getElementById("repPort").innerHTML = `<option value="">Усі порти України</option>` + ports.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+    if (sel) {
+      const cur = sel.value;
+      sel.innerHTML = periods.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+      if (periods.includes(cur)) sel.value = cur;
+    }
+    const pSel = document.getElementById("repPort");
+    if (pSel) {
+      pSel.innerHTML = `<option value="">Усі порти України</option>` + ports.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+    }
   }
 
   function renderReport() {
-    const period = document.getElementById("repPeriod").value;
-    const port = document.getElementById("repPort").value;
-    const repType = document.getElementById("repType").value;
+    const period = document.getElementById("repPeriod")?.value || "";
+    const port = document.getElementById("repPort")?.value || "";
+    const repType = document.getElementById("repType")?.value || "operators";
 
     const tons = state.cargoView.filter(r =>
       r.unit === "тис. тонн" &&
@@ -1022,45 +1072,57 @@
       ]);
     }
 
-    document.getElementById("reportThead").innerHTML = `<tr>${state.lastReportHeaders.map((h, i) => `<th class="${i > 0 ? "num" : ""}">${esc(h)}</th>`).join("")}</tr>`;
-    document.getElementById("reportTbody").innerHTML = state.lastReportRows.map(r =>
-      `<tr>${r.map((c, i) => `<td class="${i > 0 ? "num tabular-nums" : ""}">${esc(c)}</td>`).join("")}</tr>`
-    ).join("");
-    document.getElementById("reportTfoot").innerHTML = `
-      <tr class="total-row">
-        <td>РАЗОМ</td>
-        <td class="num tabular-nums">${fmt2(totVol)}</td>
-        <td class="num tabular-nums">100.0%</td>
-      </tr>
-    `;
+    const thead = document.getElementById("reportThead");
+    const tbody = document.getElementById("reportTbody");
+    const tfoot = document.getElementById("reportTfoot");
+    if (thead) thead.innerHTML = `<tr>${state.lastReportHeaders.map((h, i) => `<th class="${i > 0 ? "num" : ""}">${esc(h)}</th>`).join("")}</tr>`;
+    if (tbody) {
+      tbody.innerHTML = state.lastReportRows.map(r =>
+        `<tr>${r.map((c, i) => `<td class="${i > 0 ? "num tabular-nums" : ""}">${esc(c)}</td>`).join("")}</tr>`
+      ).join("");
+    }
+    if (tfoot) {
+      tfoot.innerHTML = `
+        <tr class="total-row">
+          <td>РАЗОМ</td>
+          <td class="num tabular-nums">${fmt2(totVol)}</td>
+          <td class="num tabular-nums">100.0%</td>
+        </tr>
+      `;
+    }
   }
 
-  // --- 6. DIRECTORIES ---
   function renderDirectories() {
-    document.getElementById("notesTableBody").innerHTML = (state.notes || []).map(n => `
-      <tr>
-        <td class="tabular-nums">${esc(n.report_date || "—")}</td>
-        <td>${esc(n.port_name || "—")}</td>
-        <td>${esc(n.operator_name || "—")}</td>
-        <td>${esc(n.decline_reason || "—")}</td>
-        <td>${esc(n.work_done || "—")}</td>
-      </tr>
-    `).join("");
+    const notesBody = document.getElementById("notesTableBody");
+    if (notesBody) {
+      notesBody.innerHTML = (state.notes || []).map(n => `
+        <tr>
+          <td class="tabular-nums">${esc(n.report_date || "—")}</td>
+          <td>${esc(n.port_name || "—")}</td>
+          <td>${esc(n.operator_name || "—")}</td>
+          <td>${esc(n.decline_reason || "—")}</td>
+          <td>${esc(n.work_done || "—")}</td>
+        </tr>
+      `).join("");
+    }
 
     const ownOpts = ["Державний", "Приватний на причалах АМПУ", "Приватний на власних причалах", "Не визначено"];
-    document.getElementById("operatorsDictBody").innerHTML = (state.operators || []).map((o, idx) => `
-      <tr data-op-idx="${idx}">
-        <td class="tabular-nums">${esc(o.operator_id ?? idx + 1)}</td>
-        <td>${esc(o.raw_name || "")}</td>
-        <td><input type="text" class="op-canon-input" value="${esc(o.canonical_name)}" /></td>
-        <td>${esc(o.port_name || "—")}</td>
-        <td>
-          <select class="op-own-select">
-            ${ownOpts.map(opt => `<option value="${esc(opt)}" ${o.ownership_type === opt ? "selected" : ""}>${esc(opt)}</option>`).join("")}
-          </select>
-        </td>
-      </tr>
-    `).join("");
+    const opsDictBody = document.getElementById("operatorsDictBody");
+    if (opsDictBody) {
+      opsDictBody.innerHTML = (state.operators || []).map((o, idx) => `
+        <tr data-op-idx="${idx}">
+          <td class="tabular-nums">${esc(o.operator_id ?? idx + 1)}</td>
+          <td>${esc(o.raw_name || "")}</td>
+          <td><input type="text" class="op-canon-input" value="${esc(o.canonical_name)}" /></td>
+          <td>${esc(o.port_name || "—")}</td>
+          <td>
+            <select class="op-own-select">
+              ${ownOpts.map(opt => `<option value="${esc(opt)}" ${o.ownership_type === opt ? "selected" : ""}>${esc(opt)}</option>`).join("")}
+            </select>
+          </td>
+        </tr>
+      `).join("");
+    }
 
     const periodMap = new Map();
     for (const r of state.cargoView) {
@@ -1086,20 +1148,26 @@
     }
 
     const pSummary = [...periodMap.values()].sort((a, b) => String(b.report_date).localeCompare(String(a.report_date)));
-    document.getElementById("periodsSummaryBody").innerHTML = pSummary.map(p => `
-      <tr>
-        <td class="tabular-nums">${esc(p.report_date)}</td>
-        <td class="tabular-nums">${esc(p.period_str)}</td>
-        <td class="num tabular-nums">${esc(p.cargo_rows)}</td>
-        <td class="num tabular-nums">${fmt2(p.total_tons)}</td>
-        <td class="num tabular-nums">${esc(p.vessel_rows)}</td>
-        <td class="num tabular-nums">${esc(p.note_rows)}</td>
-      </tr>
-    `).join("");
+    const pBody = document.getElementById("periodsSummaryBody");
+    if (pBody) {
+      pBody.innerHTML = pSummary.map(p => `
+        <tr>
+          <td class="tabular-nums">${esc(p.report_date)}</td>
+          <td class="tabular-nums">${esc(p.period_str)}</td>
+          <td class="num tabular-nums">${esc(p.cargo_rows)}</td>
+          <td class="num tabular-nums">${fmt2(p.total_tons)}</td>
+          <td class="num tabular-nums">${esc(p.vessel_rows)}</td>
+          <td class="num tabular-nums">${esc(p.note_rows)}</td>
+        </tr>
+      `).join("");
+    }
 
-    document.getElementById("deletePeriodSelect").innerHTML = pSummary
-      .map(p => `<option value="${esc(p.report_date)}">${esc(p.period_str)} (${esc(p.report_date)})</option>`)
-      .join("");
+    const delSel = document.getElementById("deletePeriodSelect");
+    if (delSel) {
+      delSel.innerHTML = pSummary
+        .map(p => `<option value="${esc(p.report_date)}">${esc(p.period_str)} (${esc(p.report_date)})</option>`)
+        .join("");
+    }
   }
 
   // --- PORT SCENE INTERACTIVITY ---
@@ -1141,12 +1209,15 @@
       if (hudDescEl) hudDescEl.textContent = desc;
     });
 
-    tile.addEventListener("click", () => {
+    tile.addEventListener("click", async () => {
       state.pendingPage = targetPage;
       const appShell = document.getElementById("appShell");
       if (appShell && appShell.classList.contains("visible")) {
         navigateToPage(targetPage);
         state.pendingPage = null;
+      } else if (typeof DB.isSupabaseConfigured === "function" && !DB.isSupabaseConfigured()) {
+        // У демо-режимі без налаштованого Supabase клік по контейнеру одразу відкриває обраний розділ
+        await showApp();
       } else if (hudDescEl) {
         hudDescEl.textContent = `Обрано модуль «${title}». Введіть облікові дані ліворуч — розділ відкриється автоматично після входу.`;
       }
@@ -1154,12 +1225,14 @@
   });
 
   if (manualFromAuthBtn) {
-    manualFromAuthBtn.addEventListener("click", () => {
+    manualFromAuthBtn.addEventListener("click", async () => {
       state.pendingPage = "manual";
       const appShell = document.getElementById("appShell");
       if (appShell && appShell.classList.contains("visible")) {
         navigateToPage("manual");
         state.pendingPage = null;
+      } else if (typeof DB.isSupabaseConfigured === "function" && !DB.isSupabaseConfigured()) {
+        await showApp();
       } else {
         if (hudTitleEl) hudTitleEl.textContent = "LOG-20OT · Регламент та інструкція";
         if (hudDescEl) hudDescEl.textContent = "Після входу відкриється розділ «Регламент та інструкція». Введіть email та пароль ліворуч.";
@@ -1170,32 +1243,37 @@
   }
 
   // --- EVENTS ---
-  document.getElementById("skipSplashBtn").addEventListener("click", hideSplash);
+  document.getElementById("skipSplashBtn")?.addEventListener("click", hideSplash);
   setTimeout(hideSplash, 700);
 
-  document.getElementById("loginForm").addEventListener("submit", async e => {
+  document.getElementById("loginForm")?.addEventListener("submit", async e => {
     e.preventDefault();
     const btn = e.target.querySelector("button[type=submit]");
-    btn.disabled = true;
+    if (btn) btn.disabled = true;
     try {
-      const email = document.getElementById("accessEmail").value.trim();
-      const pwd = document.getElementById("accessPassword").value;
-      await DB.signIn(email, pwd);
-      document.getElementById("accessPassword").value = "";
+      const email = document.getElementById("accessEmail")?.value.trim() || "";
+      const pwd = document.getElementById("accessPassword")?.value || "";
+      if (typeof DB.signIn === "function") {
+        await DB.signIn(email, pwd);
+      }
+      const pwdEl = document.getElementById("accessPassword");
+      if (pwdEl) pwdEl.value = "";
       await showApp();
     } catch (err) {
       showAuth(/invalid|credentials/i.test(err.message) ? "Невірний email або пароль." : `Помилка входу: ${err.message}`);
     } finally {
-      btn.disabled = false;
+      if (btn) btn.disabled = false;
     }
   });
 
-  document.getElementById("logoutBtn").addEventListener("click", async () => {
-    await DB.signOut();
+  document.getElementById("logoutBtn")?.addEventListener("click", async () => {
+    if (typeof DB.signOut === "function") {
+      await DB.signOut();
+    }
     showAuth();
   });
 
-  document.getElementById("themeSelect").addEventListener("change", e => {
+  document.getElementById("themeSelect")?.addEventListener("change", e => {
     document.body.className = e.target.value;
   });
 
@@ -1205,7 +1283,7 @@
       btn.classList.add("active");
       const target = btn.dataset.page;
       document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
-      document.getElementById(`page-${target}`).classList.add("active");
+      document.getElementById(`page-${target}`)?.classList.add("active");
       setText("activePageTitle", PAGE_TITLES[target] || "DataPort BI");
     });
   });
@@ -1215,7 +1293,7 @@
       document.querySelectorAll(".subtab-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
       document.querySelectorAll(".subtab-panel").forEach(p => p.classList.remove("active"));
-      document.getElementById(btn.dataset.subtab).classList.add("active");
+      document.getElementById(btn.dataset.subtab)?.classList.add("active");
     });
   });
 
@@ -1237,13 +1315,13 @@
     });
   });
 
-  document.getElementById("globalQuickSearch").addEventListener("input", e => {
+  document.getElementById("globalQuickSearch")?.addEventListener("input", e => {
     state.bi.quickSearch = e.target.value;
     renderCrossFilterChips();
     renderDashboard();
   });
 
-  document.getElementById("resetAllFiltersBtn").addEventListener("click", resetAllFilters);
+  document.getElementById("resetAllFiltersBtn")?.addEventListener("click", resetAllFilters);
 
   document.querySelectorAll("#dashOperatorsTable th.sortable").forEach(th => {
     th.addEventListener("click", () => {
@@ -1269,24 +1347,24 @@
   });
 
   ["dashPeriod", "dashCluster", "dashPort", "dashDirection", "dashCargoGroup"].forEach(id => {
-    document.getElementById(id).addEventListener("change", renderDashboard);
+    document.getElementById(id)?.addEventListener("change", renderDashboard);
   });
   ["berthPeriod", "berthPort", "berthCargo"].forEach(id => {
-    document.getElementById(id).addEventListener("change", renderBerthsAndCalls);
+    document.getElementById(id)?.addEventListener("change", renderBerthsAndCalls);
   });
   ["matPeriod", "matUnit", "matRowDim", "matColDim", "matMetric", "matHeatmapChk"].forEach(id => {
-    document.getElementById(id).addEventListener("change", renderMatrix);
+    document.getElementById(id)?.addEventListener("change", renderMatrix);
   });
   ["corCluster", "corPort", "corMetric"].forEach(id => {
-    document.getElementById(id).addEventListener("change", renderCorridors);
+    document.getElementById(id)?.addEventListener("change", renderCorridors);
   });
   ["repPeriod", "repPort", "repType"].forEach(id => {
-    document.getElementById(id).addEventListener("change", renderReport);
+    document.getElementById(id)?.addEventListener("change", renderReport);
   });
 
-  document.getElementById("reloadDbBtn").addEventListener("click", refreshAllData);
+  document.getElementById("reloadDbBtn")?.addEventListener("click", refreshAllData);
 
-  document.getElementById("exportDashOpsXlsxBtn").addEventListener("click", () => {
+  document.getElementById("exportDashOpsXlsxBtn")?.addEventListener("click", () => {
     const rows = state.lastDashOps.map(o => ({
       "Портовий оператор": o.operator_name,
       "Порт": o.port_name,
@@ -1295,22 +1373,22 @@
       "Минулий рік, тис. т": Number(o.prev_year.toFixed(2)),
       "Частка, %": Number(o.share.toFixed(1))
     }));
-    window.PortReportsJS.exportRowsToXlsx(rows, "dataport_operators_ranking.xlsx", "Оператори");
+    window.PortReportsJS?.exportRowsToXlsx(rows, "dataport_operators_ranking.xlsx", "Оператори");
   });
 
-  document.getElementById("exportMatrixXlsxBtn").addEventListener("click", () => {
+  document.getElementById("exportMatrixXlsxBtn")?.addEventListener("click", () => {
     const objs = state.lastMatrixRows.map(r => {
       const obj = {};
       state.lastMatrixHeaders.forEach((h, i) => { obj[h] = r[i]; });
       return obj;
     });
-    window.PortReportsJS.exportRowsToXlsx(objs, "port_matrix.xlsx", "Матриця");
+    window.PortReportsJS?.exportRowsToXlsx(objs, "port_matrix.xlsx", "Матриця");
   });
 
-  document.getElementById("exportMatrixPdfBtn").addEventListener("click", () => {
-    window.PortReportsJS.exportTableToPdf(
+  document.getElementById("exportMatrixPdfBtn")?.addEventListener("click", () => {
+    window.PortReportsJS?.exportTableToPdf(
       "Зведена OLAP-матриця вантажообігу",
-      `Період: ${document.getElementById("matPeriod").value || "усі періоди"}`,
+      `Період: ${document.getElementById("matPeriod")?.value || "усі періоди"}`,
       state.lastMatrixHeaders,
       state.lastMatrixRows,
       "port_matrix.pdf",
@@ -1318,19 +1396,19 @@
     );
   });
 
-  document.getElementById("downloadReportXlsxBtn").addEventListener("click", () => {
+  document.getElementById("downloadReportXlsxBtn")?.addEventListener("click", () => {
     const objs = state.lastReportRows.map(r => {
       const obj = {};
       state.lastReportHeaders.forEach((h, i) => { obj[h] = r[i]; });
       return obj;
     });
-    window.PortReportsJS.exportRowsToXlsx(objs, "port_audit_report.xlsx", "Звіт");
+    window.PortReportsJS?.exportRowsToXlsx(objs, "port_audit_report.xlsx", "Звіт");
   });
 
-  document.getElementById("downloadReportPdfBtn").addEventListener("click", () => {
-    window.PortReportsJS.exportTableToPdf(
+  document.getElementById("downloadReportPdfBtn")?.addEventListener("click", () => {
+    window.PortReportsJS?.exportTableToPdf(
       "Аналітичний звіт по морських портах України",
-      `Період: ${document.getElementById("repPeriod").value || "усі"} · Порт: ${document.getElementById("repPort").value || "Усі порти"}`,
+      `Період: ${document.getElementById("repPeriod")?.value || "усі"} · Порт: ${document.getElementById("repPort")?.value || "Усі порти"}`,
       state.lastReportHeaders,
       state.lastReportRows,
       "port_audit_report.pdf",
@@ -1341,13 +1419,13 @@
   async function handleFilesProcess(saveToDb) {
     const input = document.getElementById("xlsxFileInput");
     const logEl = document.getElementById("importLog");
-    const incPrev = document.getElementById("includePrevYearChk").checked;
-    if (!input.files || !input.files.length) {
-      logEl.innerHTML = "<div style='color:#dc2626;'>Оберіть хоча б один .xlsx файл.</div>";
+    const incPrev = Boolean(document.getElementById("includePrevYearChk")?.checked);
+    if (!input || !input.files || !input.files.length) {
+      if (logEl) logEl.innerHTML = "<div style='color:#dc2626;'>Оберіть хоча б один .xlsx файл.</div>";
       return;
     }
 
-    logEl.innerHTML = "<div>Виконується ETL-обробка файлів...</div>";
+    if (logEl) logEl.innerHTML = "<div>Виконується ETL-обробка файлів...</div>";
     const lines = [];
     for (const file of input.files) {
       try {
@@ -1409,14 +1487,14 @@
         lines.push(`<div style="color:#dc2626;">❌ Помилка у файлі ${esc(file.name)}: ${esc(err.message)}</div>`);
       }
     }
-    logEl.innerHTML = lines.join("");
+    if (logEl) logEl.innerHTML = lines.join("");
     if (saveToDb) await refreshAllData();
   }
 
-  document.getElementById("parseAndSaveBtn").addEventListener("click", () => handleFilesProcess(true));
-  document.getElementById("previewOnlyBtn").addEventListener("click", () => handleFilesProcess(false));
+  document.getElementById("parseAndSaveBtn")?.addEventListener("click", () => handleFilesProcess(true));
+  document.getElementById("previewOnlyBtn")?.addEventListener("click", () => handleFilesProcess(false));
 
-  document.getElementById("saveOperatorsBtn").addEventListener("click", async () => {
+  document.getElementById("saveOperatorsBtn")?.addEventListener("click", async () => {
     try {
       const rows = [...document.querySelectorAll("#operatorsDictBody tr")].map(tr => {
         const idx = Number(tr.dataset.opIdx);
@@ -1435,8 +1513,8 @@
     }
   });
 
-  document.getElementById("deletePeriodBtn").addEventListener("click", async () => {
-    const dt = document.getElementById("deletePeriodSelect").value;
+  document.getElementById("deletePeriodBtn")?.addEventListener("click", async () => {
+    const dt = document.getElementById("deletePeriodSelect")?.value;
     if (!dt) return;
     try {
       await DB.deletePeriodFromSupabase(dt);
