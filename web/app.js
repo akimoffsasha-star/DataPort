@@ -1,4 +1,4 @@
-/* DataPort BI — Application Controller, Port Auth Scene & Workspace Bridge */
+/* DataPort BI — Complete Application Controller, Port Auth Scene & Workspace Bridge */
 (function () {
   "use strict";
 
@@ -43,6 +43,7 @@
       "splashScreen", "skipSplashBtn",
       "authGate", "appShell",
       "loginForm", "accessEmail", "accessPassword", "toggleLoginPwd", "authError", "openManualFromAuth",
+      "backToAuthOrDashBtn",
       "portCrane", "portHudTitle", "portHudDesc",
       "themeSelect", "navMenu", "activePageTitle", "activeCrossFilters",
       "globalQuickSearch", "resetAllFiltersBtn", "globalNotice",
@@ -88,6 +89,7 @@
     if (!els.splashScreen) return;
     els.splashScreen.classList.add("hidden");
     els.splashScreen.style.display = "none";
+    els.splashScreen.setAttribute("aria-hidden", "true");
   }
 
   function setAuthView(isAuthed) {
@@ -106,6 +108,7 @@
 
     if (!state.authenticated && !options.allowUnauthenticatedPreview) {
       if (els.authGate) {
+        els.authGate.style.display = "flex";
         els.authGate.scrollIntoView({ behavior: "smooth", block: "start" });
       }
       if (els.accessEmail) {
@@ -144,7 +147,9 @@
   }
 
   function initPortScene() {
-    const defaultTitle = els.portHudTitle ? els.portHudTitle.textContent : "Оберіть контейнер на судні для перегляду аналітики";
+    const defaultTitle = els.portHudTitle
+      ? els.portHudTitle.textContent
+      : "Оберіть контейнер на судні для перегляду аналітики";
     const defaultDesc = els.portHudDesc
       ? els.portHudDesc.textContent
       : "9 палубних контейнерів відповідають модулям аналітики, звітів та імпорту. Наведіть на кран для плавного підйому контейнера GRID-20DV.";
@@ -223,17 +228,27 @@
         switchPage("manual", { allowUnauthenticatedPreview: true });
       });
     }
+
+    if (els.backToAuthOrDashBtn) {
+      els.backToAuthOrDashBtn.addEventListener("click", () => {
+        if (state.authenticated) {
+          switchPage("dashboard");
+        } else {
+          setAuthView(false);
+        }
+      });
+    }
   }
 
   function normalizeDemoDataset() {
     const demo = window.DEMO_DATA || window.demoData || {};
-    state.data.cargo = Array.isArray(demo.cargo) ? demo.cargo : [];
-    state.data.shipCalls = Array.isArray(demo.shipCalls) ? demo.shipCalls : [];
-    state.data.berths = Array.isArray(demo.berths) ? demo.berths : [];
-    state.data.corridors = Array.isArray(demo.corridors) ? demo.corridors : [];
-    state.data.attacks = Array.isArray(demo.attacks) ? demo.attacks : [];
-    state.data.notes = Array.isArray(demo.notes) ? demo.notes : [];
-    state.data.operatorsDict = Array.isArray(demo.operatorsDict) ? demo.operatorsDict : [];
+    state.data.cargo = Array.isArray(demo.cargo) ? demo.cargo.slice() : [];
+    state.data.shipCalls = Array.isArray(demo.shipCalls) ? demo.shipCalls.slice() : [];
+    state.data.berths = Array.isArray(demo.berths) ? demo.berths.slice() : [];
+    state.data.corridors = Array.isArray(demo.corridors) ? demo.corridors.slice() : [];
+    state.data.attacks = Array.isArray(demo.attacks) ? demo.attacks.slice() : [];
+    state.data.notes = Array.isArray(demo.notes) ? demo.notes.slice() : [];
+    state.data.operatorsDict = Array.isArray(demo.operatorsDict) ? demo.operatorsDict.slice() : [];
   }
 
   async function loadData(forceRemote = false) {
@@ -377,7 +392,7 @@
     const q = (state.quickSearch || "").trim().toLowerCase();
 
     return state.data.cargo.filter((row) => {
-      if (selectedPeriod) {
+      if (selectedPeriod && state.periodMode !== "all") {
         if (state.periodMode === "single" && row.period !== selectedPeriod) return false;
         if (state.periodMode === "ytd") {
           const year = selectedPeriod.slice(0, 4);
@@ -431,7 +446,7 @@
     if (els.kpiVolume) els.kpiVolume.textContent = totalVol.toFixed(2);
     if (els.kpiYoyMom) {
       if (yoyPct === null) {
-        els.kpiYoyMom.textContent = "База порівняння: —";
+        els.kpiYoyMom.textContent = "YoY: —";
       } else {
         const sign = yoyPct >= 0 ? "+" : "";
         els.kpiYoyMom.textContent = `YoY: ${sign}${yoyPct.toFixed(1)}%`;
@@ -444,7 +459,6 @@
     if (els.kpiTeu) els.kpiTeu.textContent = String(Math.round(teuVol));
     if (els.kpiActiveOps) els.kpiActiveOps.textContent = String(uniqueOps.size);
 
-    // Aggregate by operator for table
     const opMap = new Map();
     rows.forEach((r) => {
       const key = `${r.operator_name || "Не вказано"}||${r.port_name || ""}`;
@@ -540,7 +554,6 @@
   function renderDashboardCharts(rows) {
     if (typeof Chart === "undefined") return;
 
-    // 1. Ports Bar Chart
     const portTotals = new Map();
     rows.forEach((r) => {
       const p = r.port_name || "Інше";
@@ -576,7 +589,6 @@
       }
     });
 
-    // 2. Top-8 Cargo Mix
     const cargoTotals = new Map();
     rows.forEach((r) => {
       const c = r.cargo_name || "Інші вантажі";
@@ -613,7 +625,6 @@
       }
     });
 
-    // 3. Monthly Trend
     const monthTotals = new Map();
     const monthPrevTotals = new Map();
     state.data.cargo.forEach((r) => {
@@ -676,7 +687,6 @@
       }
     });
 
-    // 4. Ownership Doughnut
     const ownTotals = new Map();
     rows.forEach((r) => {
       const o = r.ownership_type || "Не вказано";
@@ -723,14 +733,18 @@
   function renderBerths() {
     const p = els.berthPeriod ? els.berthPeriod.value : "";
     const port = els.berthPort ? els.berthPort.value : "";
+    const cargoFilter = (els.berthCargo ? els.berthCargo.value : "").trim().toLowerCase();
+
     const filteredBerths = state.data.berths.filter((b) => {
       if (p && b.period !== p) return false;
       if (port && b.port_name !== port) return false;
+      if (cargoFilter && !String(b.cargo_name || "").toLowerCase().includes(cargoFilter)) return false;
       return true;
     });
     const filteredCalls = state.data.shipCalls.filter((c) => {
       if (p && c.period !== p) return false;
       if (port && c.port_name !== port) return false;
+      if (cargoFilter && !String(c.cargo_name || "").toLowerCase().includes(cargoFilter)) return false;
       return true;
     });
 
@@ -785,6 +799,7 @@
     const rowDim = els.matRowDim ? els.matRowDim.value : "port_name";
     const colDim = els.matColDim ? els.matColDim.value : "direction";
     const unitMult = els.matUnit && els.matUnit.value === "t" ? 1000 : 1;
+    const heatmap = Boolean(els.matHeatmapChk && els.matHeatmapChk.checked);
 
     const rows = state.data.cargo.filter((r) => (!per ? true : r.period === per));
     const rowKeys = Array.from(new Set(rows.map((r) => r[rowDim] || "—"))).sort();
@@ -794,11 +809,14 @@
         : Array.from(new Set(rows.map((r) => r[colDim] || "—"))).sort();
 
     const cellMap = new Map();
+    let maxVal = 0;
     rows.forEach((r) => {
       const rk = r[rowDim] || "—";
       const ck = colDim === "none" ? "Усього" : r[colDim] || "—";
       const k = `${rk}||${ck}`;
-      cellMap.set(k, (cellMap.get(k) || 0) + (Number(r.volume) || 0) * unitMult);
+      const nextVal = (cellMap.get(k) || 0) + (Number(r.volume) || 0) * unitMult;
+      cellMap.set(k, nextVal);
+      if (nextVal > maxVal) maxVal = nextVal;
     });
 
     els.matrixThead.innerHTML = `<tr><th>${rowDim}</th>${colKeys.map((c) => `<th class="num">${c}</th>`).join("")}<th class="num">Разом</th></tr>`;
@@ -815,7 +833,9 @@
                 const v = cellMap.get(`${rk}||${ck}`) || 0;
                 rowSum += v;
                 colTotals[idx] += v;
-                return `<td class="num">${v.toFixed(2)}</td>`;
+                const alpha = heatmap && maxVal > 0 ? Math.min(0.45, (v / maxVal) * 0.45) : 0;
+                const styleAttr = alpha > 0 ? ` style="background:rgba(14,165,233,${alpha.toFixed(2)});"` : "";
+                return `<td class="num"${styleAttr}>${v.toFixed(2)}</td>`;
               })
               .join("");
             grandTotal += rowSum;
@@ -954,6 +974,26 @@
             .join("")
         : '<tr><td colspan="5" class="empty-cell">Довідник операторів порожній</td></tr>';
     }
+
+    if (els.periodsSummaryBody) {
+      const pMap = new Map();
+      state.data.cargo.forEach((r) => {
+        const p = r.period || "—";
+        if (!pMap.has(p)) pMap.set(p, { count: 0, vol: 0 });
+        const entry = pMap.get(p);
+        entry.count += 1;
+        entry.vol += Number(r.volume) || 0;
+      });
+      const pEntries = Array.from(pMap.entries()).sort((a, b) => String(b[0]).localeCompare(String(a[0])));
+      els.periodsSummaryBody.innerHTML = pEntries.length
+        ? pEntries
+            .map(
+              ([p, info]) =>
+                `<tr><td>${p}</td><td class="num">${info.count}</td><td class="num">${info.vol.toFixed(2)}</td></tr>`
+            )
+            .join("")
+        : '<tr><td colspan="3" class="empty-cell">Немає періодів</td></tr>';
+    }
   }
 
   function renderActivePage() {
@@ -981,6 +1021,64 @@
     }
   }
 
+  function exportCsvFromTable(tableEl, filename) {
+    if (!tableEl) return;
+    const rows = Array.from(tableEl.querySelectorAll("tr"));
+    const csv = rows
+      .map((tr) =>
+        Array.from(tr.querySelectorAll("th,td"))
+          .map((cell) => `"${String(cell.innerText || "").replace(/"/g, '""').trim()}"`)
+          .join(";")
+      )
+      .join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function handleFileImport(commitToState) {
+    const file = els.xlsxFileInput && els.xlsxFileInput.files && els.xlsxFileInput.files[0];
+    if (!file) {
+      if (els.importLog) els.importLog.textContent = "Оберіть файл для перевірки або завантаження.";
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || "");
+      const ext = file.name.split(".").pop().toLowerCase();
+      if (ext === "json") {
+        try {
+          const parsed = JSON.parse(text);
+          const records = Array.isArray(parsed) ? parsed : Array.isArray(parsed.cargo) ? parsed.cargo : [];
+          if (commitToState && records.length > 0) {
+            state.data.cargo = state.data.cargo.concat(records);
+            populateSelectors();
+            renderActivePage();
+          }
+          if (els.importLog) {
+            els.importLog.textContent = `Файл ${file.name}: знайдено ${records.length} записів. Статус: ${commitToState ? "додано до сесії" : "перевірено"}.`;
+          }
+        } catch (e) {
+          if (els.importLog) els.importLog.textContent = "Помилка парсингу JSON: " + e.message;
+        }
+        return;
+      }
+
+      const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+      if (els.importLog) {
+        els.importLog.textContent = `Файл ${file.name} (${(file.size / 1024).toFixed(1)} КБ): виявлено ${Math.max(0, lines.length - 1)} рядків даних. Статус: ${commitToState ? "підготовлено до роботи" : "перевірено"}.`;
+      }
+    };
+    reader.readAsText(file);
+  }
+
   function bindEvents() {
     if (els.skipSplashBtn) {
       els.skipSplashBtn.addEventListener("click", hideSplash);
@@ -994,8 +1092,8 @@
           els.authError.textContent = "";
         }
 
-        const email = (els.accessEmail && els.accessEmail.value || "").trim();
-        const password = (els.accessPassword && els.accessPassword.value || "").trim();
+        const email = ((els.accessEmail && els.accessEmail.value) || "").trim();
+        const password = ((els.accessPassword && els.accessPassword.value) || "").trim();
 
         const client = window.supabaseClient || window.sbClient || null;
         const cfg = window.APP_CONFIG || {};
@@ -1119,7 +1217,40 @@
       });
     });
 
-    [els.berthPeriod, els.berthPort, els.berthCargo].forEach((s) => s && s.addEventListener("change", renderBerths));
+    if (els.exportDashOpsXlsxBtn) {
+      els.exportDashOpsXlsxBtn.addEventListener("click", () => {
+        exportCsvFromTable(document.getElementById("dashOperatorsTable"), "dataport_operators.csv");
+      });
+    }
+
+    if (els.exportMatrixXlsxBtn) {
+      els.exportMatrixXlsxBtn.addEventListener("click", () => {
+        exportCsvFromTable(document.getElementById("matrixTable"), "dataport_matrix.csv");
+      });
+    }
+
+    if (els.exportMatrixPdfBtn || els.downloadReportPdfBtn) {
+      const printHandler = () => window.print();
+      if (els.exportMatrixPdfBtn) els.exportMatrixPdfBtn.addEventListener("click", printHandler);
+      if (els.downloadReportPdfBtn) els.downloadReportPdfBtn.addEventListener("click", printHandler);
+    }
+
+    if (els.downloadReportXlsxBtn) {
+      els.downloadReportXlsxBtn.addEventListener("click", () => {
+        exportCsvFromTable(document.getElementById("reportTable"), "dataport_concentration_report.csv");
+      });
+    }
+
+    if (els.previewOnlyBtn) {
+      els.previewOnlyBtn.addEventListener("click", () => handleFileImport(false));
+    }
+    if (els.parseAndSaveBtn) {
+      els.parseAndSaveBtn.addEventListener("click", () => handleFileImport(true));
+    }
+
+    [els.berthPeriod, els.berthPort].forEach((s) => s && s.addEventListener("change", renderBerths));
+    if (els.berthCargo) els.berthCargo.addEventListener("input", renderBerths);
+
     [els.matPeriod, els.matUnit, els.matRowDim, els.matColDim, els.matMetric, els.matHeatmapChk].forEach(
       (s) => s && s.addEventListener("change", renderMatrix)
     );
@@ -1144,9 +1275,7 @@
     initPortScene();
     bindEvents();
 
-    // Auto-hide splash screen smoothly so it never blocks the start screen
-    setTimeout(hideSplash, 450);
-
+    setTimeout(hideSplash, 300);
     await loadData(false);
   });
 })();
