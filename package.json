@@ -1,0 +1,15 @@
+{
+  "name": "dataport",
+  "version": "3.0.0",
+  "private": true,
+  "description": "DataPort — аналітика морських портів (GitHub Pages + Supabase)",
+  "type": "module",
+  "scripts": {
+    "test": "TZ=Europe/Kyiv node --test tests/*.test.mjs",
+    "serve": "npx --yes serve web",
+    "validate": "node tests/validate-real-files.mjs"
+  },
+  "devDependencies": {
+    "xlsx": "0.18.5"
+  }
+}

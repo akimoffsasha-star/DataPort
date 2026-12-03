@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <title>DataPort — Аналітика морських портів (JS + HTML + Supabase)</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body class="theme-light">
+  <!-- Splash Screen -->
+  <div id="splashScreen" class="splash" role="status" aria-live="polite">
+    <div class="wave-ring" aria-hidden="true"></div>
+    <div class="splash-title">DATAPORT · JS / HTML</div>
+    <div class="splash-sub">Локальний клієнт аналітики морських портів на базі Supabase</div>
+    <button type="button" class="btn-ghost" id="skipSplashBtn">Перейти до входу</button>
+  </div>
+
+  <!-- Auth Gate -->
+  <section id="authGate" class="auth-gate" aria-label="Вхід у систему">
+    <form class="auth-card" id="loginForm">
+      <h1>Вхід до DataPort</h1>
+      <p>Увійдіть обліковим записом, який створив адміністратор у Supabase.</p>
+
+      <div class="error-msg" id="authError"></div>
+
+      <div class="field">
+        <label for="accessEmail">Email</label>
+        <input type="email" id="accessEmail" name="email" autocomplete="username" required />
+      </div>
+      <div class="field">
+        <label for="accessPassword">Пароль</label>
+        <input type="password" id="accessPassword" name="password" autocomplete="current-password" required />
+      </div>
+
+      <div class="auth-actions">
+        <button type="submit" class="btn-primary">Увійти</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Main Shell -->
+  <div id="appShell" class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-title">🚢 Портова аналітика</div>
+        <div class="brand-sub">JS + HTML + Supabase (локально)</div>
+      </div>
+
+      <div class="control-group">
+        <label for="themeSelect">🎨 Тема інтерфейсу</label>
+        <select id="themeSelect">
+          <option value="theme-light">Світла</option>
+          <option value="theme-dark">Темна</option>
+          <option value="theme-ministry">Фірмова (Міністерство)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label class="group-label">Розділ</label>
+        <nav class="nav-list" id="navMenu">
+          <button type="button" class="nav-btn active" data-page="dashboard">📊 Дашборд та KPI</button>
+          <button type="button" class="nav-btn" data-page="matrix">🧮 Конструктор матриць</button>
+          <button type="button" class="nav-btn" data-page="corridors">🛡️ Коридори та безпека</button>
+          <button type="button" class="nav-btn" data-page="reports">📄 Звіти та Аудит</button>
+          <button type="button" class="nav-btn" data-page="import">📤 Завантаження Excel</button>
+          <button type="button" class="nav-btn" data-page="directories">📝 Причини та довідники</button>
+          <button type="button" class="nav-btn" data-page="manual">📘 Інструкція</button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div id="dbStatusBadge" class="status-badge">Режим: перевірка...</div>
+        <button type="button" class="btn-secondary full-w" id="reloadDbBtn">🔄 Оновити з Supabase</button>
+        <button type="button" class="btn-ghost full-w" id="logoutBtn">🚪 Вихід із системи</button>
+        <small class="muted">
+          Мінвідновлення · Департамент морського та внутрішнього водного транспорту · Версія 2.3 (JS)
+        </small>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <div id="globalNotice" class="notice" style="display:none;"></div>
+
+      <!-- 1. DASHBOARD -->
+      <section id="page-dashboard" class="page active">
+        <div class="page-header">
+          <h1>📊 Дашборд вантажообігу морських портів</h1>
+        </div>
+
+        <div class="filters-grid">
+          <div class="field">
+            <label for="dashPeriod">Період (місяць)</label>
+            <select id="dashPeriod"></select>
+          </div>
+          <div class="field">
+            <label for="dashCluster">Кластер</label>
+            <select id="dashCluster">
+              <option value="">Усі кластери</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="dashPort">Морський порт</label>
+            <select id="dashPort">
+              <option value="">Усі порти</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="dashDirection">Напрямок</label>
+            <select id="dashDirection">
+              <option value="">Усі напрямки</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <div class="kpi-label">Вантажообіг, тис. т</div>
+            <div class="kpi-val tabular-nums" id="kpiVolume">0.00</div>
+            <div class="kpi-sub" id="kpiYoyMom">—</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Оброблено суден, од.</div>
+            <div class="kpi-val tabular-nums" id="kpiVessels">0</div>
+            <div class="kpi-sub">суднозаходів за період</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Середня партія</div>
+            <div class="kpi-val tabular-nums" id="kpiAvgBatch">0.00 тис. т</div>
+            <div class="kpi-sub">на 1 суднозахід</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Частка експорту</div>
+            <div class="kpi-val tabular-nums" id="kpiExportShare">0.0%</div>
+            <div class="kpi-sub" id="kpiExportVol">0.00 тис. т</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Контейнери, TEU</div>
+            <div class="kpi-val tabular-nums" id="kpiTeu">0</div>
+            <div class="kpi-sub">спецпоказник TEU</div>
+          </div>
+        </div>
+
+        <div class="charts-grid-2">
+          <div class="card chart-card">
+            <h3>Вантажообіг по портах та напрямках (тис. тонн)</h3>
+            <div class="canvas-wrap"><canvas id="chartPortsBar"></canvas></div>
+          </div>
+          <div class="card chart-card">
+            <h3>Структура за типом причалу / власності</h3>
+            <div class="canvas-wrap"><canvas id="chartOwnershipDoughnut"></canvas></div>
+          </div>
+        </div>
+
+        <div class="charts-grid-2">
+          <div class="card chart-card">
+            <h3>Місячна динаміка переробки за напрямками (тис. тонн)</h3>
+            <div class="canvas-wrap"><canvas id="chartMonthlyTrend"></canvas></div>
+          </div>
+          <div class="card chart-card">
+            <h3>Рейтинг портових операторів (тис. тонн)</h3>
+            <div class="table-wrap compact-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Оператор</th>
+                    <th>Порт</th>
+                    <th>Тип причалу</th>
+                    <th class="num">Обсяг, тис. т</th>
+                    <th class="num">Частка, %</th>
+                  </tr>
+                </thead>
+                <tbody id="dashOperatorsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. MATRIX BUILDER -->
+      <section id="page-matrix" class="page">
+        <div class="page-header">
+          <h1>🧮 Конструктор зведених матриць</h1>
+        </div>
+
+        <div class="filters-grid">
+          <div class="field">
+            <label for="matPeriod">Період</label>
+            <select id="matPeriod"></select>
+          </div>
+          <div class="field">
+            <label for="matUnit">Одиниці виміру</label>
+            <select id="matUnit"></select>
+          </div>
+          <div class="field">
+            <label for="matRowDim">Рядки матриці</label>
+            <select id="matRowDim">
+              <option value="port_name">Морський порт</option>
+              <option value="operator_name">Портовий оператор</option>
+              <option value="cluster">Кластер</option>
+              <option value="ownership_type">Тип причалу / власності</option>
+              <option value="direction">Напрямок</option>
+              <option value="group_level_1">Група вантажів (рівень 1)</option>
+              <option value="cargo_name">Номенклатура вантажу</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="matColDim">Стовпці матриці</label>
+            <select id="matColDim">
+              <option value="direction">Напрямок</option>
+              <option value="cluster">Кластер</option>
+              <option value="ownership_type">Тип причалу / власності</option>
+              <option value="port_name">Морський порт</option>
+              <option value="group_level_1">Група вантажів (рівень 1)</option>
+              <option value="none">Без розбивки по стовпцях</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="toolbar-row">
+          <div class="field inline-field">
+            <label for="matMetric">Показник:</label>
+            <select id="matMetric">
+              <option value="volume">Обсяг</option>
+              <option value="yoy_diff">Різниця YoY (+/-)</option>
+              <option value="share">Частка від підсумку (%)</option>
+            </select>
+          </div>
+          <button type="button" class="btn-primary" id="exportMatrixXlsxBtn">📥 Експорт в Excel (.xlsx)</button>
+          <button type="button" class="btn-secondary" id="exportMatrixPdfBtn">📄 Експорт в PDF</button>
+        </div>
+
+        <div class="table-wrap">
+          <table id="matrixTable">
+            <thead id="matrixThead"></thead>
+            <tbody id="matrixTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 3. CORRIDORS & SECURITY -->
+      <section id="page-corridors" class="page">
+        <div class="page-header">
+          <h1>🛡️ Морські коридори, динаміка переробки та безпека</h1>
+        </div>
+
+        <div class="filters-grid">
+          <div class="field">
+            <label for="corCluster">Кластер</label>
+            <select id="corCluster">
+              <option value="">Усі кластери</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="corPort">Порт</label>
+            <select id="corPort">
+              <option value="">Усі порти</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="corMetric">Тип показника вантажів</label>
+            <select id="corMetric">
+              <option value="">Усі категорії</option>
+              <option value="Всього">Всього</option>
+              <option value="Зерно">Зерно</option>
+              <option value="Інші вантажі (незернові)">Інші вантажі (незернові)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <div class="kpi-label">Переробка «Всього», тис. т</div>
+            <div class="kpi-val tabular-nums" id="corKpiTotal">0.0</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Зернові вантажі, тис. т</div>
+            <div class="kpi-val tabular-nums" id="corKpiGrain">0.0</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Суднозаходи, од.</div>
+            <div class="kpi-val tabular-nums" id="corKpiVessels">0</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Пошкоджено об'єктів / суден</div>
+            <div class="kpi-val tabular-nums" id="corKpiAttacks">0 / 0</div>
+            <div class="kpi-sub" id="corKpiCasualties">Постраждалих: 0</div>
+          </div>
+        </div>
+
+        <div class="charts-grid-2">
+          <div class="card chart-card">
+            <h3>Динаміка: Зерно vs Інші вантажі (тис. т)</h3>
+            <div class="canvas-wrap"><canvas id="chartCorridorsCargo"></canvas></div>
+          </div>
+          <div class="card chart-card">
+            <h3>Динаміка пошкоджень об'єктів, суден та постраждалих</h3>
+            <div class="canvas-wrap"><canvas id="chartCorridorsAttacks"></canvas></div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Дата</th>
+                <th>Об'єкти (всього)</th>
+                <th>Приріст об'єктів</th>
+                <th>Судна (всього)</th>
+                <th>Приріст суден</th>
+                <th>Постраждалі</th>
+                <th>Приріст осіб</th>
+              </tr>
+            </thead>
+            <tbody id="attacksTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. REPORTS & AUDIT -->
+      <section id="page-reports" class="page">
+        <div class="page-header">
+          <h1>📄 Звіти, концентрація ринку (CR3 / CR5 / HHI) та експорт</h1>
+        </div>
+
+        <div class="filters-grid">
+          <div class="field">
+            <label for="repPeriod">Період звіту</label>
+            <select id="repPeriod"></select>
+          </div>
+          <div class="field">
+            <label for="repType">Тип звіту</label>
+            <select id="repType">
+              <option value="executive">Виконавчий звіт по вантажообігу</option>
+              <option value="operators">Аудит операторів (CR3 / CR5 / HHI)</option>
+              <option value="cargo">Номенклатурний аудит вантажів</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <div class="kpi-label">Активних операторів</div>
+            <div class="kpi-val tabular-nums" id="repOpsCount">0</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Концентрація Топ-3 (CR3)</div>
+            <div class="kpi-val tabular-nums" id="repCr3">0.0%</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Концентрація Топ-5 (CR5)</div>
+            <div class="kpi-val tabular-nums" id="repCr5">0.0%</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Індекс Герфіндаля (HHI)</div>
+            <div class="kpi-val tabular-nums" id="repHhi">0</div>
+            <div class="kpi-sub" id="repHhiDesc">—</div>
+          </div>
+        </div>
+
+        <div class="toolbar-row">
+          <button type="button" class="btn-primary" id="downloadReportPdfBtn">📥 Завантажити PDF-звіт</button>
+          <button type="button" class="btn-secondary" id="downloadReportXlsxBtn">📥 Завантажити дані звіту (.xlsx)</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead id="reportThead"></thead>
+            <tbody id="reportTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 5. EXCEL IMPORT -->
+      <section id="page-import" class="page">
+        <div class="page-header">
+          <h1>📤 Завантаження та імпорт звітів (.xlsx) у Supabase</h1>
+        </div>
+
+        <div class="card">
+          <p>
+            Парсер у браузері (<code>SheetJS / xlsx</code>) розпізнає файли <strong>23-м</strong> (аркуші <em>Експорт</em>, <em>Імпорт</em>, <em>Транзит</em>, <em>Внутрішнє сполучення</em>), <strong>25-вод</strong> (суднозаходи та примітки операторів) і <strong>Коридори</strong> (аркуші <em>Вантажі</em>, <em>Суднозаходи</em>, <em>Атаки</em>).
+          </p>
+
+          <div class="toolbar-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="includePrevYearChk" />
+              Також імпортувати дані за аналогічний місяць минулого року (якщо присутні)
+            </label>
+          </div>
+
+          <div class="field">
+            <label for="xlsxFileInput">Оберіть один або кілька Excel-файлів (.xlsx)</label>
+            <input type="file" id="xlsxFileInput" accept=".xlsx" multiple />
+          </div>
+
+          <div class="toolbar-row">
+            <button type="button" class="btn-primary" id="parseAndSaveBtn">🚀 Розібрати та записати в Supabase</button>
+            <button type="button" class="btn-secondary" id="previewOnlyBtn">👁️ Лише попередній перегляд</button>
+          </div>
+
+          <div id="importLog" class="import-log"></div>
+        </div>
+      </section>
+
+      <!-- 6. DIRECTORIES & PERIODS -->
+      <section id="page-directories" class="page">
+        <div class="page-header">
+          <h1>📝 Причини падіння, довідник операторів та періоди</h1>
+        </div>
+
+        <div class="subtabs">
+          <button type="button" class="subtab-btn active" data-subtab="sub-notes">💬 Коментарі операторів (25-вод)</button>
+          <button type="button" class="subtab-btn" data-subtab="sub-ops">🏢 Довідник операторів</button>
+          <button type="button" class="subtab-btn" data-subtab="sub-periods">🗓️ Періоди та очищення</button>
+        </div>
+
+        <div id="sub-notes" class="subtab-panel active">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Період</th>
+                  <th>Порт</th>
+                  <th>Оператор</th>
+                  <th>Причини падіння</th>
+                  <th>Проведена робота</th>
+                </tr>
+              </thead>
+              <tbody id="notesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="sub-ops" class="subtab-panel">
+          <div class="toolbar-row">
+            <button type="button" class="btn-primary" id="saveOperatorsBtn">💾 Зберегти зміни у довіднику операторів</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Назва у файлі</th>
+                  <th>Канонічна назва</th>
+                  <th>Порт</th>
+                  <th>Тип причалу / власності</th>
+                </tr>
+              </thead>
+              <tbody id="operatorsDictBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="sub-periods" class="subtab-panel">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Дата</th>
+                  <th>Період</th>
+                  <th class="num">Рядків вантажів</th>
+                  <th class="num">Обсяг, тис. т</th>
+                  <th class="num">Записів суден</th>
+                  <th class="num">Приміток</th>
+                </tr>
+              </thead>
+              <tbody id="periodsSummaryBody"></tbody>
+            </table>
+          </div>
+
+          <div class="danger-box">
+            <div class="field inline-field">
+              <label for="deletePeriodSelect">Період для видалення:</label>
+              <select id="deletePeriodSelect"></select>
+            </div>
+            <button type="button" class="btn-danger" id="deletePeriodBtn">🗑️ Видалити обраний період</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. MANUAL -->
+      <section id="page-manual" class="page">
+        <div class="page-header">
+          <h1>📘 Інструкція користувача та адміністратора (JS + HTML + Supabase)</h1>
+        </div>
+        <div class="card manual-body">
+          <h2>1. Локальний запуск без Python</h2>
+          <p>
+            Усі файли застосунку знаходяться локально в одній папці: <code>index.html</code>, <code>styles.css</code>, <code>config.js</code>, <code>supabase_client.js</code>, <code>etl_parser.js</code>, <code>reports.js</code> та <code>app.js</code>.
+          </p>
+          <p>
+            Оскільки браузер виконує <code>fetch()</code> до Supabase REST API та завантажує локальні файли, запускайте папку через будь-який легкий локальний сервер (наприклад, <em>Live Server</em> у VS Code або <code>npx serve</code>).
+          </p>
+
+          <h2>2. Налаштування Supabase</h2>
+          <ol>
+            <li>Виконайте ваш <code>schema.sql</code> у SQL Editor вашого проєкту Supabase (із доданим <code>DROP VIEW IF EXISTS v_cargo_analytics;</code> перед створенням представлення).</li>
+            <li>Якщо використовуєте публічний <code>anon</code> ключ для читання/запису з браузера, увімкніть відповідні політики RLS або надайте права <code>anon</code> на таблиці та представлення <code>v_cargo_analytics</code>.</li>
+            <li>Вкажіть <code>SUPABASE_URL</code> та <code>SUPABASE_ANON_KEY</code> у <code>config.js</code>.</li>
+          </ol>
+
+          <h2>3. Підтримувані формати Excel (.xlsx)</h2>
+          <ul>
+            <li><strong>23-м:</strong> аркуші <em>Експорт</em>, <em>Імпорт</em>, <em>Транзит</em>, <em>Внутрішнє сполучення</em>; дата з <code>A1</code>; суми по операторах і хлібна різниця.</li>
+            <li><strong>25-вод:</strong> кількість суднозаходів по портах і коментарі операторів (причини падіння та виконана робота).</li>
+            <li><strong>Коридори:</strong> аркуші <em>Вантажі</em>, <em>Суднозаходи</em> та <em>Атаки</em>.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="demo_data.js"></script>
+  <script src="supabase_client.js"></script>
+  <script src="etl_parser.js"></script>
+  <script src="reports.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

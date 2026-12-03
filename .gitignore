@@ -1,0 +1,12 @@
+node_modules/
+.DS_Store
+*.log
+# Реальні звіти відомства не комітимо
+*.xlsx
+*.xls
+*.rar
+*.zip
+!tests/fixtures/*.xlsx
+# локальні ключі
+.env
+web/config.local.js
