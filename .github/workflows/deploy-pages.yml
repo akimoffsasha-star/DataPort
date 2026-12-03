@@ -34,8 +34,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
 
       - name: Generate web/config.js from repository variables
         env:
@@ -43,15 +46,37 @@ jobs:
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
         run: |
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "::error::Не знайдено SUPABASE_URL / SUPABASE_ANON_KEY. Додайте їх у Settings → Secrets and variables → Actions (вкладка Variables або Secrets) з точно такими іменами"; exit 1
+            echo "::error::Не знайдено SUPABASE_URL / SUPABASE_ANON_KEY. Додайте їх у Settings → Secrets and variables → Actions (вкладка Variables або Secrets) з точно такими іменами"
+            exit 1
           fi
           node -e '
-            const cfg = { SUPABASE_URL: process.env.SUPABASE_URL, SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY, ENABLE_DEMO_FALLBACK: false };
+            const cfg = {
+              SUPABASE_URL: process.env.SUPABASE_URL,
+              SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
+              ENABLE_DEMO_FALLBACK: false
+            };
             require("fs").writeFileSync("web/config.js", "window.APP_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n");
           '
 
-      - uses: actions/upload-pages-artifact@v4
+      - name: Verify web directory contents
+        run: |
+          ls -la web
+          test -f web/index.html || (echo "::error::Файл web/index.html не знайдено!" && exit 1)
+          test -f web/config.js || (echo "::error::Файл web/config.js не створено!" && exit 1)
+
+      - name: Package Pages artifact
+        run: |
+          mkdir -p _pages_artifact
+          tar --dereference --hard-dereference -cvf _pages_artifact/artifact.tar -C web .
+
+      - name: Upload Pages artifact
+        uses: actions/upload-artifact@v4
         with:
-          path: web
-      - id: deployment
+          name: github-pages
+          path: _pages_artifact/artifact.tar
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Deploy to GitHub Pages
+        id: deployment
         uses: actions/deploy-pages@v4
