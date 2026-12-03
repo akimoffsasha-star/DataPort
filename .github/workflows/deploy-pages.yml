@@ -3,7 +3,9 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ["web/**", ".github/workflows/deploy-pages.yml"]
+    paths:
+      - "web/**"
+      - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
 permissions:
@@ -64,18 +66,10 @@ jobs:
           test -f web/index.html || (echo "::error::Відсутній web/index.html" && exit 1)
           test -f web/config.js || (echo "::error::Відсутній web/config.js" && exit 1)
 
-      - name: Create Pages archive
-        run: |
-          mkdir -p _pages_artifact
-          tar --dereference --hard-dereference -cf _pages_artifact/artifact.tar -C web .
-
       - name: Upload Pages artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-pages-artifact@v3
         with:
-          name: github-pages
-          path: _pages_artifact/artifact.tar
-          retention-days: 1
-          if-no-files-found: error
+          path: web
 
       - name: Deploy to GitHub Pages
         id: deployment
