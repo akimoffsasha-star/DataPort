@@ -30,6 +30,7 @@
     corridorsAttacks: [],
     shipCalls: [],
     cargoByBerth: [],
+    pendingPage: null,
     // BI стан фільтрів та крос-виділень
     bi: {
       periodMode: "single", // single | ytd | all
@@ -57,7 +58,7 @@
     if (el) el.textContent = txt;
   }
 
-function fmt2(n) {
+  function fmt2(n) {
     const x = Number(n || 0);
     return x.toLocaleString("uk-UA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
@@ -78,14 +79,14 @@ function fmt2(n) {
         port_name: r.port_name || r.port || "—",
         berth_name: r.berth_name || r.berth || "—",
         operator_name: r.operator_name || r.operator || "—",
-        cargo_name: r.cargo_name || r.cargo_type || "—",
+        cargo_name: r.cargo_name || r.cargo_type || r.cargo || "—",
         volume: Number(r.volume ?? r.tonnage ?? 0) || 0,
         unit: r.unit || "тис. тонн"
       };
     });
   }
 
-function normalizeShipCallRows(rows) {
+  function normalizeShipCallRows(rows) {
     return (rows || []).map(r => {
       const rawDate = r.arrival_ts || r.report_month || r.call_date || r.report_date || "";
       const dateShort = String(rawDate).slice(0, 10) || "—";
@@ -121,6 +122,22 @@ function normalizeShipCallRows(rows) {
     if (sp) sp.classList.add("is-hidden");
   }
 
+  function navigateToPage(targetPage) {
+    if (!targetPage) return;
+    const navBtn = document.querySelector(`.nav-btn[data-page="${targetPage}"]`);
+    if (navBtn) {
+      navBtn.click();
+      return;
+    }
+    document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+    const pageEl = document.getElementById(`page-${targetPage}`);
+    if (pageEl) {
+      pageEl.classList.add("active");
+      setText("activePageTitle", PAGE_TITLES[targetPage] || "DataPort BI");
+    }
+  }
+
   function showAuth(errText = "") {
     document.getElementById("appShell").classList.remove("visible");
     document.getElementById("authGate").style.display = "flex";
@@ -129,6 +146,7 @@ function normalizeShipCallRows(rows) {
       errEl.textContent = errText;
       errEl.style.display = "block";
     } else {
+      errEl.textContent = "";
       errEl.style.display = "none";
     }
   }
@@ -137,6 +155,11 @@ function normalizeShipCallRows(rows) {
     document.getElementById("authGate").style.display = "none";
     document.getElementById("appShell").classList.add("visible");
     await refreshAllData();
+    if (state.pendingPage) {
+      const target = state.pendingPage;
+      state.pendingPage = null;
+      navigateToPage(target);
+    }
   }
 
   function showNotice(msg) {
@@ -216,44 +239,6 @@ function normalizeShipCallRows(rows) {
     renderDashboard();
   }
 
-  function normalizeBerthRows(rows) {
-    return (rows || []).map(r => {
-      const yr = r.report_year ?? "";
-      const mo = r.report_month ? String(r.report_month).padStart(2, "0") : "";
-      const periodStr = r.period_str || (yr && mo ? `${yr}-${mo}` : String(r.report_date || ""));
-      return {
-        ...r,
-        period_str: periodStr,
-        port_name: r.port_name || r.port || "—",
-        berth_name: r.berth_name || r.berth || "—",
-        operator_name: r.operator_name || r.operator || "—",
-        cargo_name: r.cargo_name || r.cargo_type || r.cargo || "—",
-        volume: Number(r.volume ?? r.tonnage ?? 0) || 0,
-        unit: r.unit || "тис. тонн"
-      };
-    });
-  }
-
-  function normalizeShipCallRows(rows) {
-    return (rows || []).map(r => {
-      const rawDate = r.arrival_ts || r.report_month || r.call_date || r.report_date || "";
-      const dateShort = String(rawDate).slice(0, 10) || "—";
-      const shipLabel = [r.ship_name, r.flag ? `(${r.flag})` : ""].filter(Boolean).join(" ") || r.vessel_name || r.flag || "—";
-      const cargoLabel = r.cargo_name || r.cargo_type || r.cargo || r.purpose || "—";
-      const tonsVal = Number(r.cargo_tons ?? r.cargo_volume ?? r.tonnage ?? r.volume ?? 0) || 0;
-      return {
-        ...r,
-        period_str: r.period_str || dateShort,
-        call_date: dateShort,
-        port_name: r.port_name || r.port || "—",
-        vessel_name: shipLabel,
-        cargo_name: cargoLabel,
-        tonnage: tonsVal
-      };
-    });
-  }
-
-  
   async function refreshAllData() {
     try {
       const data = await DB.loadAllData();
@@ -267,7 +252,7 @@ function normalizeShipCallRows(rows) {
       state.corridorsAttacks = data.corridorsAttacks || [];
       state.shipCalls = normalizeShipCallRows(data.shipCalls || []);
       state.cargoByBerth = normalizeBerthRows(data.cargoByBerth || []);
-      
+
       const badge = document.getElementById("dbStatusBadge");
       if (data.source === "supabase") {
         const u = DB.getUser();
@@ -309,7 +294,6 @@ function normalizeShipCallRows(rows) {
   function matchesPeriodMode(rowPeriod, selectedPeriod) {
     if (state.bi.periodMode === "all" || !selectedPeriod) return true;
     if (state.bi.periodMode === "single") return rowPeriod === selectedPeriod;
-    // YTD: порівняння YYYY-MM в межах одного року до selectedPeriod включно
     const selYear = String(selectedPeriod).slice(0, 4);
     return String(rowPeriod).startsWith(selYear) && String(rowPeriod) <= String(selectedPeriod);
   }
@@ -401,7 +385,6 @@ function normalizeShipCallRows(rows) {
     setText("kpiExportVol", `${fmt2(expVol)} тис. т`);
     setText("kpiTeu", fmtInt(totTeu));
 
-    // Operators aggregation for KPI & Table
     const opMap = new Map();
     for (const r of tonsRows) {
       const key = `${r.operator_name}||${r.port_name}`;
@@ -429,7 +412,6 @@ function normalizeShipCallRows(rows) {
     setText("kpiActiveOps", fmtInt(activeOpsCount));
     setText("kpiTopOpShare", leader ? `Лідер: ${leader.operator_name} (${leader.share.toFixed(1)}%)` : "Лідер: —");
 
-    // Chart 1: Ports stacked by direction (Interactive Cross-Filter)
     const portsBaseRows = state.cargoView.filter(r =>
       r.unit === "тис. тонн" &&
       matchesPeriodMode(r.period_str, period) &&
@@ -464,18 +446,14 @@ function normalizeShipCallRows(rows) {
         maintainAspectRatio: false,
         onClick: (_, elements) => {
           if (elements && elements.length) {
-            const idx = elements[0].index;
-            toggleCrossFilter("port_name", ports[idx]);
+            toggleCrossFilter("port_name", ports[elements[0].index]);
           }
         },
-        plugins: {
-          tooltip: { mode: "index", intersect: false }
-        },
+        plugins: { tooltip: { mode: "index", intersect: false } },
         scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } }
       }
     });
 
-    // Chart 2: Top-8 Cargo Mix Horizontal Bar (Interactive Cross-Filter)
     const cargoBaseRows = state.cargoView.filter(r =>
       r.unit === "тис. тонн" &&
       matchesPeriodMode(r.period_str, period) &&
@@ -504,8 +482,7 @@ function normalizeShipCallRows(rows) {
         maintainAspectRatio: false,
         onClick: (_, elements) => {
           if (elements && elements.length) {
-            const idx = elements[0].index;
-            toggleCrossFilter("cargo_name", topCargos[idx][0]);
+            toggleCrossFilter("cargo_name", topCargos[elements[0].index][0]);
           }
         },
         plugins: { legend: { display: false } },
@@ -513,7 +490,6 @@ function normalizeShipCallRows(rows) {
       }
     });
 
-    // Chart 3: Monthly trend (Directions OR Current vs Prev Year)
     const trendRows = state.cargoView.filter(r => r.unit === "тис. тонн" && matchDimensions(r));
     const trendPeriods = [...new Set(trendRows.map(r => r.period_str))].sort();
     const trendDatasets = state.bi.trendMode === "total_yoy"
@@ -564,7 +540,6 @@ function normalizeShipCallRows(rows) {
       }
     });
 
-    // Chart 4: Ownership Doughnut (Interactive Cross-Filter)
     const ownBaseRows = state.cargoView.filter(r =>
       r.unit === "тис. тонн" &&
       matchesPeriodMode(r.period_str, period) &&
@@ -593,7 +568,6 @@ function normalizeShipCallRows(rows) {
       }
     });
 
-    // Operators Sorted Table with Data Bars & Totals
     const { field, dir: sortDir } = state.bi.opSort;
     const mult = sortDir === "asc" ? 1 : -1;
     opList.sort((a, b) => {
@@ -693,7 +667,6 @@ function normalizeShipCallRows(rows) {
     setText("berthKpiCalls", fmtInt(totalCalls));
     setText("berthKpiAvgPerBerth", `${fmt2(avgPerBerth)} тис. т`);
 
-    // Top 15 berths chart
     const bAgg = new Map();
     for (const r of bRows) {
       const label = `${r.port_name || "Порт"} · Причал ${r.berth_name || r.berth || "—"}`;
@@ -709,7 +682,6 @@ function normalizeShipCallRows(rows) {
       options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
     });
 
-    // Ship calls distribution chart
     const sAgg = new Map();
     for (const r of sRows) {
       const key = r.direction || r.vessel_type || r.port_name || "Суднозаходи";
@@ -843,7 +815,6 @@ function normalizeShipCallRows(rows) {
       bodyRows.push(cells);
     }
 
-    // Column totals
     const colTotals = ["ПІДСУМОК"];
     let grandVol = 0;
     let grandPrev = 0;
@@ -1025,13 +996,12 @@ function normalizeShipCallRows(rows) {
       for (const r of tons) {
         cMap.set(r.cargo_name, (cMap.get(r.cargo_name) || 0) + Number(r.volume || 0));
       }
-      const cRows = [...cMap.entries()].sort((a, b) => b[1] - a[1]).map(([name, vol]) => [
+      state.lastReportHeaders = ["Номенклатура вантажу", "Обсяг, тис. т", "Частка, %"];
+      state.lastReportRows = [...cMap.entries()].sort((a, b) => b[1] - a[1]).map(([name, vol]) => [
         name,
         fmt2(vol),
         totVol > 0 ? `${((vol / totVol) * 100).toFixed(1)}%` : "0.0%"
       ]);
-      state.lastReportHeaders = ["Номенклатура вантажу", "Обсяг, тис. т", "Частка, %"];
-      state.lastReportRows = cRows;
     } else if (repType === "ports") {
       const pMap = new Map();
       for (const r of tons) {
@@ -1132,6 +1102,73 @@ function normalizeShipCallRows(rows) {
       .join("");
   }
 
+  // --- PORT SCENE INTERACTIVITY ---
+  const craneEl = document.getElementById("portCrane");
+  const hudTitleEl = document.getElementById("portHudTitle");
+  const hudDescEl = document.getElementById("portHudDesc");
+  const togglePwdBtn = document.getElementById("toggleLoginPwd");
+  const manualFromAuthBtn = document.getElementById("openManualFromAuth");
+
+  if (togglePwdBtn) {
+    togglePwdBtn.addEventListener("click", () => {
+      const pwdInp = document.getElementById("accessPassword");
+      if (!pwdInp) return;
+      pwdInp.type = pwdInp.type === "password" ? "text" : "password";
+    });
+  }
+
+  if (craneEl) {
+    craneEl.addEventListener("mouseenter", () => {
+      craneEl.classList.add("is-lifting");
+      if (hudTitleEl) hudTitleEl.textContent = "GRID-20DV · Підйом контейнера портовим краном";
+      if (hudDescEl) hudDescEl.textContent = "Плавний підйом контейнера GRID-20DV активовано. Відведіть курсор для повернення у вихідне положення.";
+    });
+    craneEl.addEventListener("mouseleave", () => {
+      craneEl.classList.remove("is-lifting");
+      if (hudTitleEl) hudTitleEl.textContent = "Оберіть контейнер на судні для перегляду аналітики";
+      if (hudDescEl) hudDescEl.textContent = "9 палубних контейнерів відповідають модулям аналітики, звітів та імпорту. Наведіть на кран для плавного підйому контейнера GRID-20DV.";
+    });
+  }
+
+  document.querySelectorAll(".port-c-tile").forEach(tile => {
+    const targetPage = tile.dataset.targetPage;
+    const code = tile.dataset.code || "";
+    const title = tile.dataset.title || "";
+    const desc = tile.dataset.desc || "";
+
+    tile.addEventListener("mouseenter", () => {
+      if (hudTitleEl) hudTitleEl.textContent = `${code} · ${title}`;
+      if (hudDescEl) hudDescEl.textContent = desc;
+    });
+
+    tile.addEventListener("click", () => {
+      state.pendingPage = targetPage;
+      const appShell = document.getElementById("appShell");
+      if (appShell && appShell.classList.contains("visible")) {
+        navigateToPage(targetPage);
+        state.pendingPage = null;
+      } else if (hudDescEl) {
+        hudDescEl.textContent = `Обрано модуль «${title}». Введіть облікові дані ліворуч — розділ відкриється автоматично після входу.`;
+      }
+    });
+  });
+
+  if (manualFromAuthBtn) {
+    manualFromAuthBtn.addEventListener("click", () => {
+      state.pendingPage = "manual";
+      const appShell = document.getElementById("appShell");
+      if (appShell && appShell.classList.contains("visible")) {
+        navigateToPage("manual");
+        state.pendingPage = null;
+      } else {
+        if (hudTitleEl) hudTitleEl.textContent = "LOG-20OT · Регламент та інструкція";
+        if (hudDescEl) hudDescEl.textContent = "Після входу відкриється розділ «Регламент та інструкція». Введіть email та пароль ліворуч.";
+        const emailInp = document.getElementById("accessEmail");
+        if (emailInp && !emailInp.value) emailInp.focus();
+      }
+    });
+  }
+
   // --- EVENTS ---
   document.getElementById("skipSplashBtn").addEventListener("click", hideSplash);
   setTimeout(hideSplash, 700);
@@ -1182,7 +1219,6 @@ function normalizeShipCallRows(rows) {
     });
   });
 
-  // Period mode presets (Single / YTD / All)
   document.querySelectorAll(".preset-chip").forEach(btn => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".preset-chip").forEach(b => b.classList.remove("active"));
@@ -1192,7 +1228,6 @@ function normalizeShipCallRows(rows) {
     });
   });
 
-  // Trend chart mode toggle
   document.querySelectorAll("[data-trend-mode]").forEach(btn => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("[data-trend-mode]").forEach(b => b.classList.remove("active"));
@@ -1202,7 +1237,6 @@ function normalizeShipCallRows(rows) {
     });
   });
 
-  // Global search & Reset
   document.getElementById("globalQuickSearch").addEventListener("input", e => {
     state.bi.quickSearch = e.target.value;
     renderCrossFilterChips();
@@ -1211,7 +1245,6 @@ function normalizeShipCallRows(rows) {
 
   document.getElementById("resetAllFiltersBtn").addEventListener("click", resetAllFilters);
 
-  // Sortable operators table
   document.querySelectorAll("#dashOperatorsTable th.sortable").forEach(th => {
     th.addEventListener("click", () => {
       const field = th.dataset.sort;
@@ -1224,7 +1257,6 @@ function normalizeShipCallRows(rows) {
     });
   });
 
-  // Chart PNG export
   document.querySelectorAll("[data-export-chart]").forEach(btn => {
     btn.addEventListener("click", () => {
       const ch = charts[btn.dataset.exportChart];
@@ -1306,7 +1338,7 @@ function normalizeShipCallRows(rows) {
     );
   });
 
-async function handleFilesProcess(saveToDb) {
+  async function handleFilesProcess(saveToDb) {
     const input = document.getElementById("xlsxFileInput");
     const logEl = document.getElementById("importLog");
     const incPrev = document.getElementById("includePrevYearChk").checked;

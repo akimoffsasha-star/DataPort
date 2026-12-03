@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <title>DataPort BI — Аналітична платформа морських портів України</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="bi_pro.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body class="theme-light">
+  <!-- Splash Screen -->
+  <div id="splashScreen" class="splash" role="status" aria-live="polite">
+    <div class="wave-ring" aria-hidden="true"></div>
+    <div class="splash-title">DATAPORT BI · ENTERPRISE</div>
+    <div class="splash-sub">Інтегрована система портової аналітики, моніторингу вантажообігу та безпеки</div>
+    <button type="button" class="btn-ghost" id="skipSplashBtn">Перейти до роботи</button>
+  </div>
+
+  <!-- Interactive Port Auth Gate -->
+  <section id="authGate" class="port-auth-gate" aria-label="Вхід у систему">
+    <header class="port-topbar">
+      <div class="port-brand">
+        <span class="port-emblem" aria-hidden="true">⚓</span>
+        <span>Міністерство з відновлення, інфраструктури та транспорту України · Департамент морського та внутрішнього водного транспорту</span>
+      </div>
+      <div class="port-topbar-right">
+        <span class="port-loc-pill">● Київ</span>
+        <span class="port-mode-pill">ПК</span>
+      </div>
+    </header>
+
+    <main class="port-stage-wrap">
+      <!-- Left Login Panel -->
+      <aside class="port-login-card">
+        <div class="port-login-badge" aria-hidden="true">⚓</div>
+        <h2>Вхід до аналітичної системи</h2>
+        <p class="port-login-sub">Департамент морського та внутрішнього водного транспорту</p>
+
+        <form id="loginForm" class="port-login-form" novalidate>
+          <label for="accessEmail">Електронна пошта (Supabase Auth)</label>
+          <input type="email" id="accessEmail" name="email" autocomplete="username" placeholder="name@domain.gov.ua" required />
+
+          <label for="accessPassword">Пароль доступу</label>
+          <div class="port-pwd-wrap">
+            <input type="password" id="accessPassword" name="password" autocomplete="current-password" placeholder="Введіть пароль доступу..." required />
+            <button type="button" id="toggleLoginPwd" class="port-eye-btn" title="Показати або приховати пароль" aria-label="Показати або приховати пароль">👁</button>
+          </div>
+
+          <button type="submit" class="port-submit-btn">→ Увійти в систему</button>
+          <div class="error-msg port-auth-error" id="authError" style="display:none;"></div>
+        </form>
+
+        <button type="button" id="openManualFromAuth" class="port-manual-btn">📖 Інструкція</button>
+      </aside>
+
+      <!-- Right Interactive Port Scene with Ship, Crane & 9 Containers -->
+      <section class="port-scene-area" aria-label="Інтерактивна портова сцена">
+        <div class="port-cloud pc-1" aria-hidden="true"></div>
+        <div class="port-cloud pc-2" aria-hidden="true"></div>
+        <div class="port-cloud pc-3" aria-hidden="true"></div>
+
+        <div class="port-scene-canvas">
+          <!-- Ship Assembly -->
+          <div class="port-ship">
+            <div class="port-bridge" aria-hidden="true">
+              <div class="port-funnel"></div>
+              <div class="port-mast"></div>
+              <div class="port-windows">
+                <span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span>
+              </div>
+              <div class="port-lifeboat"></div>
+            </div>
+
+            <div class="port-containers-deck">
+              <button type="button" class="port-c-tile c-teal" data-target-page="dashboard" data-code="CARGO-40HC" data-title="Портовий вантажообіг" data-desc="Виконавчий дашборд: KPI, крос-фільтри, портова перевалка, номенклатура та рейтинг операторів.">
+                <span class="c-code">CARGO-40HC</span>
+                <span class="c-label">⚓ Портовий вантажообіг</span>
+              </button>
+
+              <button type="button" class="port-c-tile c-indigo" data-target-page="import" data-code="EDI-23M" data-title="Імпорт форм 23-м/25" data-desc="ETL-завантаження та верифікація статистичних форм 23-м, 25-вод, Форми 12, Форми 13 та Коридорів.">
+                <span class="c-code">EDI-23M</span>
+                <span class="c-label">📥 Імпорт форм 23-м/25</span>
+              </button>
+
+              <button type="button" class="port-c-tile c-amber" data-target-page="matrix" data-code="GRID-20DV" data-title="Зведена сітка матриць" data-desc="OLAP-конструктор зведених матриць із розбивкою по вимірах, тепловою картою та експортом.">
+                <span class="c-code">GRID-20DV</span>
+                <span class="c-label">⊞ Зведена сітка матриць</span>
+              </button>
+
+              <button type="button" class="port-c-tile c-red" data-target-page="berths" data-code="BERTH-40RF" data-title="Оператори й причали" data-desc="Аналітика причальних споруд (Форма 13), портових операторів та суднозаходів (Форма 12).">
+                <span class="c-code">BERTH-40RF</span>
+                <span class="c-label">⚓ Оператори й причали</span>
+              </button>
+
+              <button type="button" class="port-c-tile c-slate" data-target-page="corridors" data-code="LANE-45GP" data-title="Морські коридори" data-desc="Моніторинг вантажопотоків, суднозаходів та безпеки судноплавства українським морським коридором.">
+                <span class="c-code">LANE-45GP</span>
+                <span class="c-label">◎ Морські коридори</span>
+              </button>
+
+              <button type="button" class="port-c-tile c-emerald" data-target-page="reports" data-code="BULK-40HC" data-title="Зернові й невалочні" data-desc="Аналітичний аудит ринку, концентрація (CR3 / CR5 / HHI) та структура вантажів.">
+                <span class="c-code">BULK-40HC</span>
+                <span class="c-label">❖ Зернові й невалочні</span>
+              </button>
+
+              <button type="button" class="port-c-tile c-blue" data-target-page="corridors" data-code="IMO-GUARD" data-title="Безпека акваторії" data-desc="Контроль ризиків та динаміка фіксації пошкоджень портової інфраструктури й суден.">
+                <span class="c-code">IMO-GUARD</span>
+                <span class="c-label">▲ Безпека акваторії</span>
+              </button>
+
+              <button type="button" class="port-c-tile c-orange" data-target-page="reports" data-code="LOG-20OT" data-title="Вахтові PDF-звіти" data-desc="Формування та експорт аналітичних звітів у форматах PDF та Excel (.xlsx).">
+                <span class="c-code">LOG-20OT</span>
+                <span class="c-label">▤ Вахтові PDF-звіти</span>
+              </button>
+
+              <button type="button" class="port-c-tile c-cyan" data-target-page="berths" data-code="CALL-25V" data-title="Суднозаходи й рейси" data-desc="Журнал суднозаходів, тоннаж суден, прапори та пояснення операторів (Форма 25-вод).">
+                <span class="c-code">CALL-25V</span>
+                <span class="c-label">⇄ Суднозаходи й рейси</span>
+              </button>
+            </div>
+
+            <div class="port-hull" aria-hidden="true">
+              <div class="port-hull-stripe"></div>
+            </div>
+          </div>
+
+          <!-- Animated Portal Crane -->
+          <div class="port-crane" id="portCrane" title="Наведіть на кран для плавного підйому контейнера GRID-20DV">
+            <div class="crane-jib"></div>
+            <div class="crane-hoist-line"></div>
+            <div class="crane-spreader"></div>
+            <div class="crane-lifted-container">GRID-20DV</div>
+            <div class="crane-leg-left"></div>
+            <div class="crane-leg-right"></div>
+            <div class="crane-gantry-base"></div>
+          </div>
+        </div>
+
+        <div class="port-sea-band" aria-hidden="true">
+          <div class="port-wave-layer"></div>
+        </div>
+
+        <!-- Bottom HUD -->
+        <div class="port-hud-bar">
+          <div>
+            <div class="port-hud-kicker">ІНТЕРАКТИВНА СЦЕНА · 9 КОНТЕЙНЕРІВ</div>
+            <div class="port-hud-title" id="portHudTitle">Оберіть контейнер на судні для перегляду аналітики</div>
+            <div class="port-hud-desc" id="portHudDesc">9 палубних контейнерів відповідають модулям аналітики, звітів та імпорту. Наведіть на кран для плавного підйому контейнера GRID-20DV.</div>
+          </div>
+          <div class="port-hud-hint">Наведіть на контейнер або кран</div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="port-footer">
+      © 2026, Міністерство з відновлення, інфраструктури та транспорту України || Департамент морського та внутрішнього водного транспорту || Версія 3.0
+    </footer>
+  </section>
+
+  <!-- Main Shell -->
+  <div id="appShell" class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo-row">
+          <span class="brand-icon">⚓</span>
+          <div>
+            <div class="brand-title">DataPort BI</div>
+            <div class="brand-sub">Maritime Analytics Suite</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label for="themeSelect">🎨 Візуальна тема</label>
+        <select id="themeSelect">
+          <option value="theme-light">Corporate Light (Power BI)</option>
+          <option value="theme-dark">Executive Dark</option>
+          <option value="theme-ministry">Фірмова (Мінвідновлення)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label class="group-label">Аналітичні робочі області</label>
+        <nav class="nav-list" id="navMenu">
+          <button type="button" class="nav-btn active" data-page="dashboard">
+            <span>📊</span> <span>Виконавчий дашборд</span>
+          </button>
+          <button type="button" class="nav-btn" data-page="berths">
+            <span>🏗️</span> <span>Причали та суднозаходи</span>
+          </button>
+          <button type="button" class="nav-btn" data-page="matrix">
+            <span>🧮</span> <span>OLAP-конструктор матриць</span>
+          </button>
+          <button type="button" class="nav-btn" data-page="corridors">
+            <span>🛡️</span> <span>Коридори та безпека</span>
+          </button>
+          <button type="button" class="nav-btn" data-page="reports">
+            <span>📄</span> <span>Аудит ринку (CR / HHI)</span>
+          </button>
+          <button type="button" class="nav-btn" data-page="import">
+            <span>📤</span> <span>ETL-завантаження Excel</span>
+          </button>
+          <button type="button" class="nav-btn" data-page="directories">
+            <span>📝</span> <span>Довідники та NSI</span>
+          </button>
+          <button type="button" class="nav-btn" data-page="manual">
+            <span>📘</span> <span>Регламент та інструкція</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div id="dbStatusBadge" class="status-badge">Підключення...</div>
+        <button type="button" class="btn-secondary full-w" id="reloadDbBtn">🔄 Синхронізувати дані</button>
+        <button type="button" class="btn-ghost full-w" id="logoutBtn">🚪 Завершити сесію</button>
+        <small class="muted">
+          Департамент морського та внутрішнього водного транспорту · DataPort BI v3.0
+        </small>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- Top BI Command Bar -->
+      <header class="bi-topbar">
+        <div class="bi-topbar-left">
+          <div class="bi-breadcrumb">
+            <span class="bi-ws-tag">WORKSPACE</span>
+            <span id="activePageTitle">Виконавчий дашборд вантажообігу</span>
+          </div>
+          <div id="activeCrossFilters" class="cross-filter-bar" aria-live="polite"></div>
+        </div>
+        <div class="bi-topbar-right">
+          <div class="bi-search-box">
+            <span class="search-ico">🔍</span>
+            <input type="search" id="globalQuickSearch" placeholder="Швидкий пошук (порт, оператор, вантаж)..." />
+          </div>
+          <button type="button" class="btn-secondary btn-sm" id="resetAllFiltersBtn" title="Скинути всі фільтри та крос-виділення">
+            ✖ Скинути зрізи
+          </button>
+        </div>
+      </header>
+
+      <div id="globalNotice" class="notice" style="display:none;"></div>
+
+      <!-- 1. EXECUTIVE DASHBOARD -->
+      <section id="page-dashboard" class="page active">
+        <div class="bi-slicer-panel card">
+          <div class="slicer-header">
+            <span class="slicer-title">🎛️ Панель глобальних зрізів (Slicers)</span>
+            <div class="slicer-presets">
+              <button type="button" class="preset-chip active" data-period-mode="single">Обраний місяць</button>
+              <button type="button" class="preset-chip" data-period-mode="ytd">З початку року (YTD)</button>
+              <button type="button" class="preset-chip" data-period-mode="all">Весь доступний період</button>
+            </div>
+          </div>
+
+          <div class="filters-grid filters-grid-5">
+            <div class="field">
+              <label for="dashPeriod">Звітний період</label>
+              <select id="dashPeriod"></select>
+            </div>
+            <div class="field">
+              <label for="dashCluster">Морський кластер</label>
+              <select id="dashCluster"><option value="">Усі кластери</option></select>
+            </div>
+            <div class="field">
+              <label for="dashPort">Морський порт</label>
+              <select id="dashPort"><option value="">Усі порти</option></select>
+            </div>
+            <div class="field">
+              <label for="dashDirection">Напрямок перевезень</label>
+              <select id="dashDirection"><option value="">Усі напрямки</option></select>
+            </div>
+            <div class="field">
+              <label for="dashCargoGroup">Група вантажів</label>
+              <select id="dashCargoGroup"><option value="">Усі групи вантажів</option></select>
+            </div>
+          </div>
+        </div>
+
+        <!-- KPI Strip -->
+        <div class="kpi-grid kpi-grid-6">
+          <div class="card kpi-card kpi-accent-blue">
+            <div class="kpi-top">
+              <span class="kpi-label">Вантажообіг, тис. т</span>
+              <span class="kpi-badge" id="kpiPeriodBadge">Місяць</span>
+            </div>
+            <div class="kpi-val tabular-nums" id="kpiVolume">0.00</div>
+            <div class="kpi-sub" id="kpiYoyMom">—</div>
+          </div>
+
+          <div class="card kpi-card kpi-accent-cyan">
+            <div class="kpi-top">
+              <span class="kpi-label">Оброблено суден, од.</span>
+              <span class="kpi-ico">🚢</span>
+            </div>
+            <div class="kpi-val tabular-nums" id="kpiVessels">0</div>
+            <div class="kpi-sub" id="kpiVesselsSub">суднозаходів за зрізом</div>
+          </div>
+
+          <div class="card kpi-card kpi-accent-indigo">
+            <div class="kpi-top">
+              <span class="kpi-label">Середня суднова партія</span>
+              <span class="kpi-ico">⚖️</span>
+            </div>
+            <div class="kpi-val tabular-nums" id="kpiAvgBatch">0.00 тис. т</div>
+            <div class="kpi-sub">на 1 оброблене судно</div>
+          </div>
+
+          <div class="card kpi-card kpi-accent-emerald">
+            <div class="kpi-top">
+              <span class="kpi-label">Частка експорту</span>
+              <span class="kpi-ico">📈</span>
+            </div>
+            <div class="kpi-val tabular-nums" id="kpiExportShare">0.0%</div>
+            <div class="kpi-sub" id="kpiExportVol">0.00 тис. т</div>
+          </div>
+
+          <div class="card kpi-card kpi-accent-amber">
+            <div class="kpi-top">
+              <span class="kpi-label">Контейнерообіг, TEU</span>
+              <span class="kpi-ico">📦</span>
+            </div>
+            <div class="kpi-val tabular-nums" id="kpiTeu">0</div>
+            <div class="kpi-sub" id="kpiTeuSub">спецпоказник TEU</div>
+          </div>
+
+          <div class="card kpi-card kpi-accent-slate">
+            <div class="kpi-top">
+              <span class="kpi-label">Активні термінали</span>
+              <span class="kpi-ico">🏭</span>
+            </div>
+            <div class="kpi-val tabular-nums" id="kpiActiveOps">0</div>
+            <div class="kpi-sub" id="kpiTopOpShare">Лідер: —</div>
+          </div>
+        </div>
+
+        <!-- Primary Charts Row -->
+        <div class="charts-grid-2">
+          <div class="card chart-card">
+            <div class="card-head-row">
+              <div>
+                <h3>Вантажообіг по портах та напрямках (тис. тонн)</h3>
+                <span class="card-hint">Натисніть на стовпчик для крос-фільтрації по порту</span>
+              </div>
+              <button type="button" class="btn-icon-sm" data-export-chart="portsBar" title="Зберегти графік як PNG">📷</button>
+            </div>
+            <div class="canvas-wrap"><canvas id="chartPortsBar"></canvas></div>
+          </div>
+
+          <div class="card chart-card">
+            <div class="card-head-row">
+              <div>
+                <h3>Структура за номенклатурою вантажів (Топ-8)</h3>
+                <span class="card-hint">Натисніть на вантаж для деталізації по операторах</span>
+              </div>
+              <button type="button" class="btn-icon-sm" data-export-chart="cargoMix" title="Зберегти графік як PNG">📷</button>
+            </div>
+            <div class="canvas-wrap"><canvas id="chartCargoMix"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Secondary Charts Row -->
+        <div class="charts-grid-3">
+          <div class="card chart-card span-2">
+            <div class="card-head-row">
+              <div>
+                <h3>Динаміка перевалки по місяцях (тис. тонн)</h3>
+                <span class="card-hint">Клік по точці перемикає звітний період</span>
+              </div>
+              <div class="chart-toggle-group">
+                <button type="button" class="mini-tab active" data-trend-mode="directions">За напрямками</button>
+                <button type="button" class="mini-tab" data-trend-mode="total_yoy">Загальний vs Попередній рік</button>
+              </div>
+            </div>
+            <div class="canvas-wrap"><canvas id="chartMonthlyTrend"></canvas></div>
+          </div>
+
+          <div class="card chart-card">
+            <div class="card-head-row">
+              <div>
+                <h3>Тип причалу / власності</h3>
+                <span class="card-hint">Клік для фільтрації за формою власності</span>
+              </div>
+            </div>
+            <div class="canvas-wrap"><canvas id="chartOwnershipDoughnut"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Interactive Operators Drill-Down Table -->
+        <div class="card chart-card">
+          <div class="card-head-row">
+            <div>
+              <h3>Рейтинг портових операторів та терміналів</h3>
+              <span class="card-hint">Натисніть на рядок оператора для фільтрації · Заголовки колонок сортують таблицю</span>
+            </div>
+            <div class="table-actions">
+              <button type="button" class="btn-secondary btn-sm" id="exportDashOpsXlsxBtn">📥 Excel</button>
+            </div>
+          </div>
+          <div class="table-wrap compact-table">
+            <table id="dashOperatorsTable">
+              <thead>
+                <tr>
+                  <th data-sort="operator_name" class="sortable">Портовий оператор ⇅</th>
+                  <th data-sort="port_name" class="sortable">Морський порт ⇅</th>
+                  <th data-sort="ownership_type" class="sortable">Форма власності / причал ⇅</th>
+                  <th data-sort="volume" class="num sortable">Обсяг, тис. т ⇅</th>
+                  <th data-sort="prev_year" class="num sortable">Мин. рік, тис. т ⇅</th>
+                  <th data-sort="yoy_pct" class="num sortable">Динаміка YoY ⇅</th>
+                  <th data-sort="share" class="num sortable">Частка в зрізі ⇅</th>
+                </tr>
+              </thead>
+              <tbody id="dashOperatorsBody"></tbody>
+              <tfoot id="dashOperatorsFoot"></tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. BERTHS & SHIP CALLS (FORMS 12 & 13) -->
+      <section id="page-berths" class="page">
+        <div class="page-header">
+          <h1>🏗️ Аналітика причалів та суднозаходів (Форми 12 та 13)</h1>
+        </div>
+
+        <div class="filters-grid">
+          <div class="field">
+            <label for="berthPeriod">Період</label>
+            <select id="berthPeriod"><option value="">Усі періоди</option></select>
+          </div>
+          <div class="field">
+            <label for="berthPort">Морський порт</label>
+            <select id="berthPort"><option value="">Усі порти</option></select>
+          </div>
+          <div class="field">
+            <label for="berthCargo">Номенклатура вантажу</label>
+            <select id="berthCargo"><option value="">Усі вантажі</option></select>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="card kpi-card kpi-accent-blue">
+            <div class="kpi-label">Перевалка на причалах (Ф-13), тис. т</div>
+            <div class="kpi-val tabular-nums" id="berthKpiTonnage">0.00</div>
+            <div class="kpi-sub">за даними обліку по причалах</div>
+          </div>
+          <div class="card kpi-card kpi-accent-cyan">
+            <div class="kpi-label">Задіяно причалів, од.</div>
+            <div class="kpi-val tabular-nums" id="berthKpiCount">0</div>
+            <div class="kpi-sub">активних причальних споруд</div>
+          </div>
+          <div class="card kpi-card kpi-accent-emerald">
+            <div class="kpi-label">Суднозаходів (Ф-12), од.</div>
+            <div class="kpi-val tabular-nums" id="berthKpiCalls">0</div>
+            <div class="kpi-sub">зареєстровано у формі 12</div>
+          </div>
+          <div class="card kpi-card kpi-accent-amber">
+            <div class="kpi-label">Середнє навантаження на причал</div>
+            <div class="kpi-val tabular-nums" id="berthKpiAvgPerBerth">0.00 тис. т</div>
+            <div class="kpi-sub">продуктивність причального фронту</div>
+          </div>
+        </div>
+
+        <div class="charts-grid-2">
+          <div class="card chart-card">
+            <h3>Топ-15 причалів за обсягом перевалки (Форма 13)</h3>
+            <div class="canvas-wrap"><canvas id="chartBerthsBar"></canvas></div>
+          </div>
+          <div class="card chart-card">
+            <h3>Розподіл суднозаходів за напрямками / типом (Форма 12)</h3>
+            <div class="canvas-wrap"><canvas id="chartShipCallsPie"></canvas></div>
+          </div>
+        </div>
+
+        <div class="charts-grid-2">
+          <div class="card chart-card">
+            <h3>Деталізація по причалах (Форма 13)</h3>
+            <div class="table-wrap compact-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Порт</th>
+                    <th>Причал</th>
+                    <th>Оператор / Стивідор</th>
+                    <th>Вантаж</th>
+                    <th class="num">Обсяг, тис. т</th>
+                  </tr>
+                </thead>
+                <tbody id="berthTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card chart-card">
+            <h3>Журнал суднозаходів (Форма 12)</h3>
+            <div class="table-wrap compact-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Період / Дата</th>
+                    <th>Порт</th>
+                    <th>Судно / Прапор</th>
+                    <th>Вантаж</th>
+                    <th class="num">Тоннаж, т</th>
+                  </tr>
+                </thead>
+                <tbody id="shipCallsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. OLAP MATRIX BUILDER -->
+      <section id="page-matrix" class="page">
+        <div class="page-header">
+          <h1>🧮 OLAP-конструктор зведених матриць (Pivot Table)</h1>
+        </div>
+
+        <div class="card bi-slicer-panel">
+          <div class="filters-grid filters-grid-5">
+            <div class="field">
+              <label for="matPeriod">Період</label>
+              <select id="matPeriod"></select>
+            </div>
+            <div class="field">
+              <label for="matUnit">Одиниці виміру</label>
+              <select id="matUnit"></select>
+            </div>
+            <div class="field">
+              <label for="matRowDim">Вимір рядків (Rows)</label>
+              <select id="matRowDim">
+                <option value="port_name">Морський порт</option>
+                <option value="operator_name">Портовий оператор</option>
+                <option value="cluster">Кластер</option>
+                <option value="ownership_type">Тип причалу / власності</option>
+                <option value="direction">Напрямок</option>
+                <option value="group_level_1">Група вантажів (рівень 1)</option>
+                <option value="cargo_name">Номенклатура вантажу</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="matColDim">Вимір стовпців (Columns)</label>
+              <select id="matColDim">
+                <option value="direction">Напрямок</option>
+                <option value="cluster">Кластер</option>
+                <option value="ownership_type">Тип причалу / власності</option>
+                <option value="port_name">Морський порт</option>
+                <option value="group_level_1">Група вантажів (рівень 1)</option>
+                <option value="none">Без розбивки по стовпцях</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="matMetric">Міра (Measure)</label>
+              <select id="matMetric">
+                <option value="volume">Фактичний обсяг</option>
+                <option value="yoy_diff">Відхилення YoY (+/-)</option>
+                <option value="yoy_pct">Темп росту YoY (%)</option>
+                <option value="share">Частка від підсумку (%)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="toolbar-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="matHeatmapChk" checked />
+              Теплова підсвітка клітинок (Conditional Formatting)
+            </label>
+            <div class="spacer"></div>
+            <button type="button" class="btn-primary" id="exportMatrixXlsxBtn">📥 Експорт в Excel (.xlsx)</button>
+            <button type="button" class="btn-secondary" id="exportMatrixPdfBtn">📄 Експорт в PDF</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table id="matrixTable">
+            <thead id="matrixThead"></thead>
+            <tbody id="matrixTbody"></tbody>
+            <tfoot id="matrixTfoot"></tfoot>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. CORRIDORS & SECURITY -->
+      <section id="page-corridors" class="page">
+        <div class="page-header">
+          <h1>🛡️ Український морський коридор та моніторинг безпеки</h1>
+        </div>
+
+        <div class="filters-grid">
+          <div class="field">
+            <label for="corCluster">Кластер</label>
+            <select id="corCluster"><option value="">Усі кластери</option></select>
+          </div>
+          <div class="field">
+            <label for="corPort">Порт</label>
+            <select id="corPort"><option value="">Усі порти</option></select>
+          </div>
+          <div class="field">
+            <label for="corMetric">Категорія вантажу</label>
+            <select id="corMetric">
+              <option value="">Усі категорії</option>
+              <option value="Всього">Всього</option>
+              <option value="Зерно">Зерно</option>
+              <option value="Інші вантажі (незернові)">Інші вантажі (незернові)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="card kpi-card kpi-accent-blue">
+            <div class="kpi-label">Переробка «Всього», тис. т</div>
+            <div class="kpi-val tabular-nums" id="corKpiTotal">0.0</div>
+            <div class="kpi-sub">сумарно за обраним фільтром</div>
+          </div>
+          <div class="card kpi-card kpi-accent-amber">
+            <div class="kpi-label">Зернові вантажі, тис. т</div>
+            <div class="kpi-val tabular-nums" id="corKpiGrain">0.0</div>
+            <div class="kpi-sub" id="corKpiGrainShare">Частка зерна: 0.0%</div>
+          </div>
+          <div class="card kpi-card kpi-accent-emerald">
+            <div class="kpi-label">Суднозаходи коридором, од.</div>
+            <div class="kpi-val tabular-nums" id="corKpiVessels">0</div>
+            <div class="kpi-sub">оброблені балкери та судна</div>
+          </div>
+          <div class="card kpi-card kpi-accent-danger">
+            <div class="kpi-label">Пошкоджено об'єктів / суден</div>
+            <div class="kpi-val tabular-nums" id="corKpiAttacks">0 / 0</div>
+            <div class="kpi-sub" id="corKpiCasualties">Постраждалих: 0</div>
+          </div>
+        </div>
+
+        <div class="charts-grid-2">
+          <div class="card chart-card">
+            <h3>Динаміка: Зерно vs Інші вантажі (тис. т)</h3>
+            <div class="canvas-wrap"><canvas id="chartCorridorsCargo"></canvas></div>
+          </div>
+          <div class="card chart-card">
+            <h3>Кумулятивна динаміка пошкоджень інфраструктури та суден</h3>
+            <div class="canvas-wrap"><canvas id="chartCorridorsAttacks"></canvas></div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Дата фіксації</th>
+                <th class="num">Об'єкти (всього)</th>
+                <th class="num">Приріст об'єктів</th>
+                <th class="num">Судна (всього)</th>
+                <th class="num">Приріст суден</th>
+                <th class="num">Постраждалі</th>
+                <th class="num">Приріст осіб</th>
+              </tr>
+            </thead>
+            <tbody id="attacksTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 5. REPORTS & AUDIT -->
+      <section id="page-reports" class="page">
+        <div class="page-header">
+          <h1>📄 Аналітичні звіти, концентрація ринку (CR3 / CR5 / HHI) та експорт</h1>
+        </div>
+
+        <div class="filters-grid">
+          <div class="field">
+            <label for="repPeriod">Період звіту</label>
+            <select id="repPeriod"></select>
+          </div>
+          <div class="field">
+            <label for="repPort">Порт (опціонально)</label>
+            <select id="repPort"><option value="">Усі порти України</option></select>
+          </div>
+          <div class="field">
+            <label for="repType">Аналітичний розріз</label>
+            <select id="repType">
+              <option value="operators">Рейтинг та аудит операторів (CR3 / CR5 / HHI)</option>
+              <option value="cargo">Номенклатурний аудит вантажів</option>
+              <option value="ports">Порівняльний баланс морських портів</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="card kpi-card kpi-accent-blue">
+            <div class="kpi-label">Активних операторів</div>
+            <div class="kpi-val tabular-nums" id="repOpsCount">0</div>
+            <div class="kpi-sub">з ненульовим вантажообігом</div>
+          </div>
+          <div class="card kpi-card kpi-accent-indigo">
+            <div class="kpi-label">Концентрація Топ-3 (CR3)</div>
+            <div class="kpi-val tabular-nums" id="repCr3">0.0%</div>
+            <div class="kpi-sub">частка 3 найбільших гравців</div>
+          </div>
+          <div class="card kpi-card kpi-accent-cyan">
+            <div class="kpi-label">Концентрація Топ-5 (CR5)</div>
+            <div class="kpi-val tabular-nums" id="repCr5">0.0%</div>
+            <div class="kpi-sub">частка 5 найбільших гравців</div>
+          </div>
+          <div class="card kpi-card kpi-accent-amber">
+            <div class="kpi-label">Індекс Герфіндаля-Гіршмана (HHI)</div>
+            <div class="kpi-val tabular-nums" id="repHhi">0</div>
+            <div class="kpi-sub" id="repHhiDesc">—</div>
+          </div>
+        </div>
+
+        <div class="toolbar-row">
+          <button type="button" class="btn-primary" id="downloadReportPdfBtn">📥 Сформувати PDF-звіт</button>
+          <button type="button" class="btn-secondary" id="downloadReportXlsxBtn">📥 Експортувати в Excel (.xlsx)</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead id="reportThead"></thead>
+            <tbody id="reportTbody"></tbody>
+            <tfoot id="reportTfoot"></tfoot>
+          </table>
+        </div>
+      </section>
+
+      <!-- 6. EXCEL IMPORT -->
+      <section id="page-import" class="page">
+        <div class="page-header">
+          <h1>📤 ETL-завантаження та верифікація статистичних форм (.xlsx)</h1>
+        </div>
+
+        <div class="card">
+          <p>
+            Вбудований ETL-модуль (<code>SheetJS / xlsx</code>) автоматично визначає тип форми та валідує дані перед записом у Supabase:
+            <strong>23-м</strong> (вантажообіг за напрямками), <strong>25-вод</strong> (суднозаходи та пояснення операторів),
+            <strong>Форма 12</strong> (деталізовані суднозаходи), <strong>Форма 13</strong> (перевалка по причалах) та <strong>Коридори</strong>.
+          </p>
+
+          <div class="toolbar-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="includePrevYearChk" />
+              Також імпортувати базисні показники за аналогічний період минулого року
+            </label>
+          </div>
+
+          <div class="field">
+            <label for="xlsxFileInput">Оберіть один або пакет файлів звітності (.xlsx)</label>
+            <input type="file" id="xlsxFileInput" accept=".xlsx" multiple />
+          </div>
+
+          <div class="toolbar-row">
+            <button type="button" class="btn-primary" id="parseAndSaveBtn">🚀 Виконати ETL та записати в Supabase</button>
+            <button type="button" class="btn-secondary" id="previewOnlyBtn">👁️ Тестовий прогін (без запису в БД)</button>
+          </div>
+
+          <div id="importLog" class="import-log"></div>
+        </div>
+      </section>
+
+      <!-- 7. DIRECTORIES & PERIODS -->
+      <section id="page-directories" class="page">
+        <div class="page-header">
+          <h1>📝 Пояснення операторів, NSI-довідники та керування періодами</h1>
+        </div>
+
+        <div class="subtabs">
+          <button type="button" class="subtab-btn active" data-subtab="sub-notes">💬 Коментарі операторів (25-вод)</button>
+          <button type="button" class="subtab-btn" data-subtab="sub-ops">🏢 Нормалізація операторів</button>
+          <button type="button" class="subtab-btn" data-subtab="sub-periods">🗓️ Реєстр періодів</button>
+        </div>
+
+        <div id="sub-notes" class="subtab-panel active">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Період</th>
+                  <th>Порт</th>
+                  <th>Оператор</th>
+                  <th>Причини падіння / відхилень</th>
+                  <th>Проведена робота</th>
+                </tr>
+              </thead>
+              <tbody id="notesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="sub-ops" class="subtab-panel">
+          <div class="toolbar-row">
+            <button type="button" class="btn-primary" id="saveOperatorsBtn">💾 Зберегти зміни у довіднику операторів</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Назва у вхідному файлі</th>
+                  <th>Канонічна назва (NSI)</th>
+                  <th>Порт</th>
+                  <th>Тип причалу / власності</th>
+                </tr>
+              </thead>
+              <tbody id="operatorsDictBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="sub-periods" class="subtab-panel">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Дата</th>
+                  <th>Період</th>
+                  <th class="num">Рядків вантажів</th>
+                  <th class="num">Обсяг, тис. т</th>
+                  <th class="num">Записів суден</th>
+                  <th class="num">Приміток</th>
+                </tr>
+              </thead>
+              <tbody id="periodsSummaryBody"></tbody>
+            </table>
+          </div>
+
+          <div class="danger-box">
+            <div class="field inline-field">
+              <label for="deletePeriodSelect">Період для видалення з БД:</label>
+              <select id="deletePeriodSelect"></select>
+            </div>
+            <button type="button" class="btn-danger" id="deletePeriodBtn">🗑️ Видалити обраний період</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. MANUAL -->
+      <section id="page-manual" class="page">
+        <div class="page-header">
+          <h1>📘 Регламент роботи та архітектура DataPort BI</h1>
+        </div>
+        <div class="card manual-body">
+          <h2>1. Інтерактивна BI-навігація та крос-фільтрація</h2>
+          <ul>
+            <li><strong>Панель зрізів (Slicers):</strong> дозволяє перемикатися між режимами «Обраний місяць», «З початку року (YTD)» та «Весь період», а також комбінувати кластери, порти, напрямки й групи вантажів.</li>
+            <li><strong>Крос-фільтрація:</strong> натискання на будь-який стовпчик, сектор або рядок таблиці автоматично накладає фільтр на всі сусідні візуали. Активні зрізи відображаються у верхній панелі у вигляді тегів.</li>
+            <li><strong>Сортування та пошук:</strong> усі аналітичні таблиці підтримують сортування кліком по заголовку колонки та наскрізну фільтрацію через рядок пошуку у шапці.</li>
+          </ul>
+
+          <h2>2. Підтримувані форми звітності (.xlsx)</h2>
+          <ul>
+            <li><strong>Форма 23-м:</strong> аркуші <em>Експорт</em>, <em>Імпорт</em>, <em>Транзит</em>, <em>Внутрішнє сполучення</em> (тис. тонн та TEU).</li>
+            <li><strong>Форма 25-вод:</strong> кількість суднозаходів по портах та пояснення операторів щодо причин зміни обсягів.</li>
+            <li><strong>Форми 12 та 13:</strong> деталізований облік суднозаходів та вантажопереробки в розрізі причальних споруд.</li>
+            <li><strong>Морські коридори:</strong> моніторинг експорту зернових і незернових вантажів, суднозаходів та фіксація пошкоджень інфраструктури.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="demo_data.js"></script>
+  <script src="supabase_client.js"></script>
+  <script src="etl_parser.js"></script>
+  <script src="reports.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
