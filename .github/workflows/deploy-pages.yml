@@ -58,16 +58,16 @@ jobs:
             require("fs").writeFileSync("web/config.js", "window.APP_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n");
           '
 
-      - name: Verify web directory contents
+      - name: Verify web build files
         run: |
           ls -la web
-          test -f web/index.html || (echo "::error::Файл web/index.html не знайдено!" && exit 1)
-          test -f web/config.js || (echo "::error::Файл web/config.js не створено!" && exit 1)
+          test -f web/index.html || (echo "::error::Відсутній web/index.html" && exit 1)
+          test -f web/config.js || (echo "::error::Відсутній web/config.js" && exit 1)
 
-      - name: Package Pages artifact
+      - name: Create Pages archive
         run: |
           mkdir -p _pages_artifact
-          tar --dereference --hard-dereference -cvf _pages_artifact/artifact.tar -C web .
+          tar --dereference --hard-dereference -cf _pages_artifact/artifact.tar -C web .
 
       - name: Upload Pages artifact
         uses: actions/upload-artifact@v4
