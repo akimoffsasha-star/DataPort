@@ -422,14 +422,18 @@
   }
 
   // ===== Форма 13 =====
-  async function saveCargoByBerthToSupabase(records) {
+async function saveCargoByBerthToSupabase(records) {
     requireWrite();
     if (!records || !records.length) return 0;
-    // Перезаписуємо по year+month
-    const keys = [...new Set(records.map(r => `${r.report_year}-${String(r.report_month).padStart(2,"0")}`))];
-    for (const k of keys) {
+    const validKeys = [...new Set(
+      records
+        .map(r => ({ y: Number(r.report_year), m: Number(r.report_month) }))
+        .filter(x => Number.isInteger(x.y) && x.y > 1900 && Number.isInteger(x.m) && x.m >= 1 && x.m <= 12)
+        .map(x => `${x.y}-${String(x.m).padStart(2, "0")}`)
+    )];
+    for (const k of validKeys) {
       const [y, m] = k.split("-");
-      await del("fact_cargo_by_berth", `report_year=eq.${y}&report_month=eq.${Number(m)}`);
+      await del("fact_cargo_by_berth", `report_year=eq.${Number(y)}&report_month=eq.${Number(m)}`);
     }
     await insert("fact_cargo_by_berth", records);
     return records.length;
