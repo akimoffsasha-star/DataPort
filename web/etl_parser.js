@@ -78,6 +78,45 @@
     return String(v ?? "").trim().replace(/\s+/g, " ");
   }
 
+  
+  function monthNameToNum(v) {
+    if (v == null) return null;
+    if (typeof v === "number") return v;
+    const s = String(v).toLowerCase().trim();
+    return UKR_MONTHS[s] || null;
+  }
+
+  function parseDateTime(dateStr, timeStr) {
+    const ymd = toYmd(dateStr);
+    if (!ymd) return null;
+    let t = "00:00";
+    if (timeStr != null && timeStr !== "") {
+      t = String(timeStr).trim().replace(".", ":");
+      if (/^\d{1,2}:\d{2}$/.test(t)) {
+        const [h, m] = t.split(":");
+        t = `${h.padStart(2,"0")}:${m}`;
+      } else {
+        t = "00:00";
+      }
+    }
+    const iso = `${ymd}T${t}:00`;
+    const dt = new Date(iso);
+    return isNaN(dt.getTime()) ? null : dt.toISOString();
+  }
+
+  function extractReportMonth(fileName) {
+    const fn = String(fileName || "").toLowerCase();
+    for (const [name, num] of Object.entries(UKR_MONTHS)) {
+      if (fn.includes(name)) {
+        const yMatch = fn.match(/(20\d{2})/);
+        const year = yMatch ? Number(yMatch[1]) : new Date().getFullYear();
+        return new Date(year, num - 1, 1);
+      }
+    }
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  }
+
   function toNum(val) {
     if (val === null || val === undefined || val === "") return 0;
     if (typeof val === "number") return Number.isFinite(val) ? val : 0;
@@ -164,7 +203,13 @@
     if (fn.includes("коридор") || fn.includes("corridor") || sheets.some(s => ["вантажі", "суднозаходи", "атаки"].includes(s))) {
       return "коридори";
     }
-    if (sheets.some(s => ["експорт", "імпорт", "транзит"].includes(s))) {
+    if (sheets.some(s => s.includes("форма 12") || s.includes("реєстр судозаходів"))) {
+      return "форма-12";
+    }
+    if (sheets.some(s => s.includes("форма 13") || s.includes("терміналів") || s.includes("причалів"))) {
+      return "форма-13";
+    }
+    if (sheets.some(s => ["експорт", "імпорт", "транзит", "внутрішнє сполучення"].includes(s))) {
       return "23-м";
     }
     return "25-вод";
@@ -521,6 +566,109 @@
     return out;
   }
 
+
+  // ========== Форма 12: Реєстр судозаходів ==========
+  function parseForm12(wb, fileName) {
+    const sheetName = wb.SheetNames.find(n => /форма\s*12|реєстр/i.test(n)) || wb.SheetNames[0];
+    const ws = wb.Sheets[sheetName];
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: false });
+    const records = [];
+    const warnings = [];
+
+    let headerIdx = -1;
+    for (let i = 0; i < Math.min(10, rows.length); i++) {
+      if (String(rows[i]?.[0] || "").toLowerCase().includes("назва морського порту")) {
+        headerIdx = i;
+        break;
+      }
+    }
+    if (headerIdx < 0) {
+      warnings.push("Форма 12: не знайдено рядок заголовків");
+      return { records, warnings };
+    }
+
+    const reportMonth = extractReportMonth(fileName);
+    const reportMonthStr = reportMonth.toISOString().slice(0, 10);
+
+    for (let i = headerIdx + 2; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r || !r[0]) continue;
+
+      const port = normSpace(r[0]);
+      const shipName = normSpace(r[7]);
+      if (!port || !shipName) continue;
+
+      const cargoQtyRaw = r[13] != null ? parseFloat(String(r[13]).replace(/\s/g, "").replace(",", ".")) : null;
+
+      records.push({
+        report_month: reportMonthStr,
+        port,
+        seq_no: Number(r[1]) || null,
+        arrival_ts: parseDateTime(r[2], r[3]),
+        departure_ts: parseDateTime(r[4], r[5]),
+        imo: (r[6] === "БН" || r[6] === "бн" || !r[6]) ? null : String(r[6]).trim(),
+        ship_name: shipName,
+        ship_type: normSpace(r[8]),
+        flag: normSpace(r[9]),
+        dwt: r[10] != null ? (parseFloat(String(r[10]).replace(/\s/g, "").replace(",", ".")) || null) : null,
+        purpose: normSpace(r[11]),
+        cargo_name: normSpace(r[12]),
+        cargo_qty: (cargoQtyRaw != null && !isNaN(cargoQtyRaw)) ? cargoQtyRaw : null,
+        agent: normSpace(r[14]),
+        source_file: fileName
+      });
+    }
+
+    if (!records.length) warnings.push("Форма 12: записів не знайдено");
+    return { records, warnings };
+  }
+
+  // ========== Форма 13: Перевалка по причалах ==========
+  function parseForm13(wb, fileName) {
+    const sheetName = wb.SheetNames.find(n => /форма\s*13|термінал|причал/i.test(n)) || wb.SheetNames[0];
+    const ws = wb.Sheets[sheetName];
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: false });
+    const records = [];
+    const warnings = [];
+
+    let headerIdx = -1;
+    for (let i = 0; i < Math.min(10, rows.length); i++) {
+      if (String(rows[i]?.[0] || "").toLowerCase().includes("назва морського порту")) {
+        headerIdx = i;
+        break;
+      }
+    }
+    if (headerIdx < 0) {
+      warnings.push("Форма 13: не знайдено рядок заголовків");
+      return { records, warnings };
+    }
+
+    for (let i = headerIdx + 2; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r || !r[0]) continue;
+
+      const volumeRaw = r[7] != null ? parseFloat(String(r[7]).replace(/\s/g, "").replace(",", ".")) : null;
+      if ((volumeRaw == null || isNaN(volumeRaw)) && !normSpace(r[5])) continue;
+
+      records.push({
+        report_year: Number(r[1]) || new Date().getFullYear(),
+        report_month: monthNameToNum(r[2]) || (new Date().getMonth() + 1),
+        port: normSpace(r[0]),
+        operator: normSpace(r[3]),
+        berth: normSpace(r[4]),
+        cargo_type: normSpace(r[5]),
+        direction: normSpace(r[6]),
+        volume: (volumeRaw != null && !isNaN(volumeRaw)) ? volumeRaw : null,
+        unit: normSpace(r[8]) || "тис. тонн",
+        source_file: fileName
+      });
+    }
+
+    if (!records.length) warnings.push("Форма 13: записів не знайдено");
+    return { records, warnings };
+  }
+
+
   async function parseExcelFile(file, includePrevYear) {
     const buf = await file.arrayBuffer();
     const wb = XLSX.read(buf, { type: "array", cellDates: true });
@@ -529,6 +677,33 @@
 
   function parseWorkbook(wb, fileName, includePrevYear) {
     const fileType = detectFileType(fileName, wb.SheetNames);
+    const fnLower = String(fileName || "").toLowerCase();
+
+    // Фільтр «без ПО»
+    if (/\bбез\s*по\b|без_по|безпо/i.test(fnLower)) {
+      return {
+        fileType,
+        skipped: true,
+        warnings: [`Файл «без ПО» пропущено («${fileName}»). Використовуйте версію «з ПО».`]
+      };
+    }
+
+    // Фільтр накопичувальних
+    if (/січень\s*[-–]\s*\w+|за\s+січень\s*[-–]/i.test(fnLower) ||
+        /січень\s*-\s*(лютий|березень|квітень|травень|червень|липень|серпень|вересень|жовтень)/i.test(fnLower)) {
+      return {
+        fileType,
+        skipped: true,
+        warnings: [`Накопичувальний файл пропущено («${fileName}»). Завантажуйте помісячні файли.`]
+      };
+    }
+
+    if (fileType === "форма-12") {
+      return { fileType, ...parseForm12(wb, fileName) };
+    }
+    if (fileType === "форма-13") {
+      return { fileType, ...parseForm13(wb, fileName) };
+    }
     if (fileType === "23-м") {
       return { fileType, ...parse23M(wb, includePrevYear) };
     }
@@ -538,7 +713,7 @@
     return { fileType, corridors: parseCorridors(wb) };
   }
 
-  const api = { parseExcelFile, parseWorkbook, _internal: { toYmd, parse23M, parse25Vod, parseCorridors, detectFileType } };
+  const api = { parseExcelFile, parseWorkbook, _internal: { toYmd, parseForm12, parseForm13, parse23M, parse25Vod, parseCorridors, detectFileType } };
   if (typeof window !== "undefined") window.ExcelParserJS = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();
