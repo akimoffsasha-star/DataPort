@@ -1,1 +1,1 @@
-/* Alias to supabase_client.js */
+/* Alias — loads supabase_client.js content is already separate */

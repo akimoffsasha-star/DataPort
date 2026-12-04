@@ -8,7 +8,8 @@ window.APP_CONFIG = Object.assign(
     DEFAULT_LOCATION: "Київ",
     SUPABASE_URL: window.SUPABASE_URL || "",
     SUPABASE_ANON_KEY: window.SUPABASE_ANON_KEY || "",
-    ALLOW_DEMO_FALLBACK: true
+    ALLOW_DEMO_FALLBACK: true,
+    ENABLE_DEMO_FALLBACK: true
   },
   window.APP_CONFIG || {}
 );
