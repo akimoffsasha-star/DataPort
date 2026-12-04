@@ -34,7 +34,7 @@
     const tCell = ws.getCell(1, 1);
     tCell.value = titleText;
     tCell.font = { name: "Times New Roman", size: 13, bold: true, color: { argb: "FFFFFFFF" } };
-    tCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F2744" } };
+    tCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0B1F3A" } };
     tCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
     ws.getRow(1).height = 26;
 
@@ -50,7 +50,7 @@
     hRow.height = 24;
     hRow.eachCell((cell) => {
       cell.font = { name: "Times New Roman", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1A3A5C" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF143661" } };
       cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
       cell.border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } };
     });
@@ -119,10 +119,10 @@
     const ws1 = wb.addWorksheet("Зведення по портах");
     styleWorksheet(
       ws1,
-      "ЗВЕДЕНА ІНФОРМАЦІЯ ЩОДО ВАНТАЖООБІГУ МОРСЬКИХ ПОРТІВ УКРАЇНИ",
+      "ЗВЕДЕНА ІНФОРМАЦІЯ ЩОДО ВАНТАЖООБІГУ МОРСЬКИХ ПОРТВ УКРАЇНИ",
       sliceText,
       ["№", "Морський порт", "Кластер", "Всього, тис. т", "Експорт", "Імпорт", "Внутр. сполуч.", "YoY, %", "Частка, %"],
-      [6, 32, 20, 18, 16, 16, 16, 12, 12]
+      [6, 32, 22, 18, 16, 16, 16, 12, 12]
     );
     (ctx.cargoDirections || []).forEach((p, idx) => {
       const matchPort = (ctx.ports || []).find((x) => x.port_name === p.port_name);
@@ -185,9 +185,8 @@
     downloadBlob(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `DataPort_Звіт_${new Date().toISOString().slice(0, 10)}.xlsx`);
   }
 
-  // Гнучкий конструктор Word із вибором розділів
   function exportExecutiveWord(ctx, options = {}) {
-    const sections = new Set(options.sections || ["kpi", "ports", "directions", "domestic", "cargos", "operators", "charts"]);
+    const sections = new Set(options.sections || ["kpi", "ports", "directions", "cargos", "operators", "charts"]);
     const customTitle = options.title || "Аналітична довідка щодо вантажообігу та роботи морських портів України";
     const analystNote = String(options.analystNote || "").trim();
     const dateNow = new Date().toLocaleString("uk-UA");
@@ -252,17 +251,6 @@
         </table>`);
     }
 
-    if (sections.has("domestic")) {
-      blocks.push(`
-        <h2>${secNo++}. Внутрішні перевезення (внутрішнє сполучення)</h2>
-        <table>
-          <thead><tr><th>Порт</th><th class="num">Обсяг внутрішніх перевезень, тис. т</th><th class="num">Частка у внутрішніх перевезеннях</th></tr></thead>
-          <tbody>${(ctx.domesticByPort || []).length
-            ? ctx.domesticByPort.map((d) => `<tr><td>${escHtml(d.port_name)}</td><td class="num">${fmtNum(d.volume)}</td><td class="num">${fmtNum(d.share, 1)}%</td></tr>`).join("")
-            : '<tr><td colspan="3" style="text-align:center;">Внутрішні перевезення за обраний період відсутні</td></tr>'}</tbody>
-        </table>`);
-    }
-
     if (sections.has("cargos")) {
       blocks.push(`
         <h2>${secNo++}. Топ-10 номенклатур вантажів</h2>
@@ -298,7 +286,7 @@
         <h2>${secNo++}. Перевалка вантажів за причалами (Форма 13)</h2>
         <table>
           <thead><tr><th>Порт</th><th>Причал</th><th>Оператор</th><th>Вантаж</th><th class="num">Обсяг, тис. т</th></tr></thead>
-          <tbody>${(ctx.berths || []).slice(0, 60).map((b) => `
+          <tbody>${(ctx.berths || []).slice(0, 80).map((b) => `
             <tr><td>${escHtml(b.port_name)}</td><td>${escHtml(b.berth_name || "—")}</td><td>${escHtml(b.operator_name || "—")}</td><td>${escHtml(b.cargo_name || "—")}</td><td class="num">${fmtNum(b.volume)}</td></tr>`).join("")}</tbody>
         </table>`);
     }
@@ -308,7 +296,7 @@
         <h2>${secNo++}. Реєстр оброблених суден (ІМО, назва, прапор, дедвейт)</h2>
         <table>
           <thead><tr><th>ІМО № судна</th><th>Назва судна</th><th>Прапор</th><th class="num">Дедвейт (DWT), т</th><th>Порт</th><th>Вантаж</th></tr></thead>
-          <tbody>${(ctx.shipCalls || []).slice(0, 80).map((s) => `
+          <tbody>${(ctx.shipCalls || []).slice(0, 100).map((s) => `
             <tr><td>${escHtml(s.imo || "БН")}</td><td>${escHtml(s.ship_name)}</td><td>${escHtml(s.flag || "—")}</td><td class="num">${s.dwt != null ? fmtNum(s.dwt, 0) : "—"}</td><td>${escHtml(s.port_name)}</td><td>${escHtml(s.cargo_name || "—")}</td></tr>`).join("")}</tbody>
         </table>`);
     }
@@ -335,13 +323,13 @@
 
     if (sections.has("charts")) {
       const i1 = captureChart("chartPortsBar");
-      const i2 = captureChart("chartDomesticBar");
+      const i2 = captureChart("chartMonthlyTrend");
       const i3 = captureChart("chartDirectionsPill");
       const i4 = captureChart("chartClustersYoy");
       if (i1 || i2 || i3 || i4) {
         blocks.push(`<h2>${secNo++}. Візуальна аналітика</h2>`);
         if (i1) blocks.push(`<div class="chart-wrap"><div><b>Вантажообіг по портах</b></div><img src="${i1}" width="620" /></div>`);
-        if (i2) blocks.push(`<div class="chart-wrap"><div><b>Внутрішні перевезення</b></div><img src="${i2}" width="620" /></div>`);
+        if (i2) blocks.push(`<div class="chart-wrap"><div><b>Динаміка вантажообігу</b></div><img src="${i2}" width="620" /></div>`);
         if (i3) blocks.push(`<div class="chart-wrap"><div><b>Структура за напрямками перевезень</b></div><img src="${i3}" width="620" /></div>`);
         if (i4) blocks.push(`<div class="chart-wrap"><div><b>Велика Одеса vs Дунайський кластер</b></div><img src="${i4}" width="620" /></div>`);
       }
@@ -359,18 +347,18 @@
   @page Section1 { size: 21cm 29.7cm; margin: 1.5cm 1.4cm 1.5cm 1.8cm; }
   div.Section1 { page: Section1; }
   body { font-family: "Times New Roman", serif; font-size: 11pt; color: #0f172a; line-height: 1.35; }
-  .banner { background: #0f2744; color: #ffffff; padding: 12px 16px; border-bottom: 3px solid #0ea5e9; margin-bottom: 12px; }
+  .banner { background: #0b1f3a; color: #ffffff; padding: 12px 16px; border-bottom: 3px solid #d97706; margin-bottom: 12px; }
   .banner h1 { font-size: 13pt; margin: 0 0 4px 0; text-transform: uppercase; }
   .banner p { font-size: 9.5pt; margin: 0; color: #e2e8f0; }
   .meta { font-size: 10pt; color: #334155; margin-bottom: 10px; }
   .note-box { background: #f0f9ff; border-left: 3px solid #0284c7; padding: 8px 12px; margin-bottom: 12px; font-size: 10.5pt; }
-  h2 { font-size: 11.5pt; color: #0f2744; border-bottom: 1.5px solid #0f2744; padding-bottom: 3px; margin: 14px 0 8px; }
+  h2 { font-size: 11.5pt; color: #0b1f3a; border-bottom: 1.5px solid #0b1f3a; padding-bottom: 3px; margin: 14px 0 8px; }
   table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9.5pt; }
-  th { background: #0f2744; color: #ffffff; font-weight: bold; padding: 5px 6px; border: 1px solid #0f2744; text-align: left; }
+  th { background: #0b1f3a; color: #ffffff; font-weight: bold; padding: 5px 6px; border: 1px solid #0b1f3a; text-align: left; }
   td { padding: 4px 6px; border: 1px solid #cbd5e1; vertical-align: middle; }
   th.num, td.num { text-align: right; }
   .kpi-tbl td { background: #f8fafc; }
-  .kpi-val { font-size: 11.5pt; font-weight: bold; color: #0f2744; }
+  .kpi-val { font-size: 11.5pt; font-weight: bold; color: #0b1f3a; }
   .chart-wrap { text-align: center; margin: 8px 0 12px; }
   .chart-wrap img { max-width: 100%; height: auto; border: 1px solid #cbd5e1; }
   .sign { margin-top: 16px; font-size: 9.5pt; color: #475569; border-top: 1px solid #cbd5e1; padding-top: 6px; }
