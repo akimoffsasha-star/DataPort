@@ -765,16 +765,18 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
           <p class="card-hint">Підтримується локальний попередній перегляд і завантаження файлів у поточну сесію.</p>
           <div class="filters-grid">
             <div class="filter-item">
-              <label for="xlsxFileInput">Файл даних (CSV / JSON / XLSX)</label>
-              <input id="xlsxFileInput" type="file" accept=".csv,.json,.xlsx,.xls" />
+              <label for="xlsxFileInput">Файли даних (XLSX) — можна обрати кілька</label>
+              <input id="xlsxFileInput" type="file" accept=".xlsx,.xls,.csv,.json" multiple />
+              <div id="selectedFilesList" class="muted" style="font-size:12px;margin-top:6px;"></div>
             </div>
             <div class="filter-item">
               <label><input id="includePrevYearChk" type="checkbox" checked /> Враховувати показники минулого року</label>
             </div>
           </div>
           <div class="matrix-toolbar">
-            <button id="previewOnlyBtn" type="button" class="btn-sm">Перевірити файл</button>
-            <button id="parseAndSaveBtn" type="button" class="btn-sm">Завантажити в систему</button>
+            <button id="previewOnlyBtn" type="button" class="btn-sm">Перевірити файли</button>
+            <button id="parseAndSaveBtn" type="button" class="btn-sm">Обробити та зберегти в Supabase</button>
+            <button id="reloadFromDbBtn" type="button" class="btn-sm">Оновити з БД</button>
           </div>
           <pre id="importLog" class="import-log">Очікування файлу для перевірки...</pre>
         </div>
