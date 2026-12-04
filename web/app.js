@@ -1,3 +1,21 @@
+
+(function earlySplashGuard() {
+  function dismissNow() {
+    var el = document.getElementById("splashScreen");
+    if (el) {
+      el.classList.add("hidden");
+      el.style.display = "none";
+      el.setAttribute("aria-hidden", "true");
+    }
+  }
+  document.addEventListener("click", function (ev) {
+    if (ev.target && ev.target.closest && ev.target.closest("#skipSplashBtn")) {
+      dismissNow();
+    }
+  });
+  setTimeout(dismissNow, 600);
+})();
+
 // DataPort BI — Аналітичний рушій, крос-фільтрація, візуалізація та ETL
 (function () {
   const DB = window.DataPortDB || {};
