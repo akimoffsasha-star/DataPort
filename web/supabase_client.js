@@ -195,11 +195,17 @@
       };
     });
 
+
     const shipCalls = (shipCallsRaw || []).map((s) => ({
       period: String(s.report_month || s.arrival_ts || "").slice(0, 7),
       port_name: s.port_name || "",
+      imo: s.imo || "БН",
       vessel_name: s.ship_name || "",
       ship_name: s.ship_name || "",
+      flag: s.flag || "—",
+      dwt: s.dwt != null ? Number(s.dwt) : null,
+      ship_type: s.ship_type || "",
+      purpose: s.purpose || "",
       arrival_ts: s.arrival_ts || "",
       cargo_name: s.cargo_name || "",
       tonnage: Number(s.cargo_qty) || 0

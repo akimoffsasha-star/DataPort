@@ -1,24 +1,31 @@
-// DataPort · Chart.js (shadcn/PortSecurity aesthetic) + Motion + Anime.js
+// DataPort · Chart.js (пігулки + shadcn Area + datalabels) + Motion + Anime.js
 (() => {
   const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
   if (window.Chart) {
     const c = window.Chart;
+    if (window.ChartDataLabels && !c.registry?.plugins?.get("datalabels")) {
+      c.register(window.ChartDataLabels);
+    }
+
     c.defaults.font.family = '"Inter", "Segoe UI", system-ui, sans-serif';
-    c.defaults.font.size = 12;
+    c.defaults.font.size = 11.5;
     c.defaults.color = "#64748b";
     c.defaults.plugins.tooltip.backgroundColor = "#0f2744";
     c.defaults.plugins.tooltip.titleColor = "#f8fafc";
     c.defaults.plugins.tooltip.bodyColor = "#e2e8f0";
     c.defaults.plugins.tooltip.padding = 10;
     c.defaults.plugins.tooltip.cornerRadius = 8;
-    c.defaults.elements.bar.borderRadius = 6;
+
+    // Пігулкоподібні стовпці за замовчуванням
+    c.defaults.elements.bar.borderRadius = 999;
+    c.defaults.elements.bar.borderSkipped = false;
+
     c.defaults.elements.line.tension = 0.35;
-    c.defaults.elements.line.borderWidth = 2.2;
+    c.defaults.elements.line.borderWidth = 2.4;
     c.defaults.elements.point.radius = 2.5;
     c.defaults.elements.point.hoverRadius = 5;
 
-    // Не показувати цифри datalabels на всіх графіках підряд
     if (!c.defaults.plugins.datalabels) c.defaults.plugins.datalabels = {};
     c.defaults.plugins.datalabels.display = false;
 
@@ -44,7 +51,7 @@
         if (!scales) return;
         if (scales.x?.grid) scales.x.grid.display = false;
         if (scales.y?.grid) {
-          scales.y.grid.color = "rgba(148, 163, 184, 0.2)";
+          scales.y.grid.color = "rgba(148, 163, 184, 0.18)";
           scales.y.grid.tickLength = 0;
         }
       }
@@ -60,17 +67,16 @@
     animateMotion(
       document.querySelector(".auth-card"),
       { opacity: [0, 1], transform: ["translateY(10px)", "translateY(0px)"] },
-      { duration: 0.35 }
+      { duration: 0.32 }
     );
 
     document.querySelectorAll(".nav-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const active = document.querySelector(".page.active");
-        animateMotion(active, { opacity: [0, 1], transform: ["translateY(6px)", "translateY(0px)"] }, { duration: 0.22 });
+        animateMotion(active, { opacity: [0, 1], transform: ["translateY(6px)", "translateY(0px)"] }, { duration: 0.2 });
       });
     });
 
-    // Anime.js плавні лічильники KPI
     if (!prefersReducedMotion && window.anime) {
       const kpiIds = [
         "kpiVolume", "kpiVessels", "kpiAvgBatch", "kpiExportShare", "kpiTeu", "kpiActiveOps",
@@ -97,7 +103,7 @@
           window.anime({
             targets: st,
             v: target,
-            duration: 360,
+            duration: 340,
             easing: "easeOutCubic",
             update: () => { el.textContent = st.v.toFixed(dec) + suffix; },
             complete: () => { el.textContent = raw; el.dataset.animating = "0"; }
@@ -107,4 +113,4 @@
       });
     }
   });
-})()
+})();
