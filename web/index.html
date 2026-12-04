@@ -2,149 +2,18 @@
 <html lang="uk">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ctext y=%2724%27 font-size=%2724%27%3E%E2%9A%93%3C/text%3E%3C/svg%3E" />
-  <title>DataPort BI — Аналітична система морського та річкового транспорту</title>
+  <title>DataPort — Аналітична система морського та річкового транспорту</title>
   <link rel="stylesheet" href="./styles.css" />
-  <link rel="stylesheet" href="./bi_pro_3.css" />
-  <style id="fallbackStyles">
-/* DataPort BI Fallback & Core Layout Styles */
-:root {
-  --bg: #eef4f9;
-  --surface: #ffffff;
-  --text: #0f172a;
-  --muted: #475569;
-  --primary: #0f4c81;
-  --primary-2: #0284c7;
-  --border: #cbd5e1;
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
-.splash-screen { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #0b2545, #134074); color: #fff; }
-.splash-screen.hidden { display: none !important; }
-.splash-card { background: rgba(255,255,255,0.1); backdrop-filter: blur(8px); padding: 28px 32px; border-radius: 14px; text-align: center; max-width: 440px; }
-.splash-badge { font-size: 12px; letter-spacing: 1px; opacity: 0.85; margin-bottom: 8px; }
-.splash-title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
-.splash-sub { font-size: 14px; opacity: 0.9; margin-bottom: 18px; }
 
-.port-auth-gate { min-height: 100vh; display: flex; flex-direction: column; justify-content: space-between; background: linear-gradient(180deg, #dcebf7 0%, #eef5fb 52%, #9ad0ec 52%, #4ea8de 100%); }
-.port-topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 18px; background: rgba(11, 37, 69, 0.9); color: #fff; font-size: 13px; }
-.port-brand { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.port-topbar-right { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.port-loc-pill, .port-mode-pill { background: rgba(255,255,255,0.16); padding: 3px 10px; border-radius: 999px; font-size: 12px; }
-
-.port-stage-wrap { display: grid; grid-template-columns: 360px 1fr; gap: 20px; padding: 20px; align-items: center; max-width: 1440px; width: 100%; margin: 0 auto; flex: 1; }
-.port-login-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12); }
-.port-login-badge { width: 44px; height: 44px; border-radius: 12px; background: #e0f2fe; color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 22px; margin-bottom: 12px; }
-.port-login-card h2 { margin: 0 0 4px; font-size: 20px; }
-.port-login-sub { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
-.port-login-form { display: flex; flex-direction: column; gap: 10px; }
-.port-login-form label { font-size: 13px; font-weight: 600; }
-.port-login-form input { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
-.port-pwd-wrap { display: flex; gap: 6px; }
-.port-eye-btn { padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: #f8fafc; cursor: pointer; }
-.port-submit-btn { margin-top: 6px; padding: 11px 16px; border: 0; border-radius: 8px; background: var(--primary); color: #fff; font-weight: 600; font-size: 14px; cursor: pointer; }
-.port-submit-btn:hover { background: var(--primary-2); }
-.port-manual-btn { margin-top: 12px; width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: #f8fafc; cursor: pointer; font-size: 13px; }
-.port-auth-error { padding: 8px 10px; border-radius: 8px; background: #fee2e2; color: #991b1b; font-size: 13px; }
-
-.port-scene-area { background: rgba(255,255,255,0.72); border: 1px solid rgba(255,255,255,0.9); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 10px 25px rgba(15,23,42,0.08); }
-.port-containers-deck { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.port-c-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; border-radius: 10px; border: 1px solid rgba(15,23,42,0.12); background: #fff; cursor: pointer; text-align: left; transition: transform 0.15s ease, box-shadow 0.15s ease; }
-.port-c-tile:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(15,23,42,0.12); }
-.c-code { font-size: 11px; font-weight: 700; letter-spacing: 0.4px; padding: 2px 6px; border-radius: 4px; background: #e0f2fe; color: #0369a1; }
-.c-label { font-size: 13px; font-weight: 600; color: var(--text); }
-.port-hull { height: 14px; border-radius: 0 0 12px 12px; background: #1e293b; margin-top: 10px; }
-.port-hud-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #fff; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); }
-.port-hud-kicker { font-size: 11px; font-weight: 700; color: var(--primary); }
-.port-hud-title { font-size: 15px; font-weight: 700; }
-.port-hud-desc { font-size: 13px; color: var(--muted); }
-.port-hud-hint { font-size: 12px; color: var(--muted); white-space: nowrap; }
-.port-footer { padding: 10px 18px; background: rgba(11, 37, 69, 0.9); color: #e2e8f0; font-size: 12px; text-align: center; }
-
-.app-shell { display: flex; min-height: 100vh; }
-.sidebar { width: 250px; flex-shrink: 0; background: #0f2942; color: #fff; display: flex; flex-direction: column; padding: 16px; gap: 14px; }
-.brand-logo { font-size: 18px; font-weight: 700; }
-.brand-sub { font-size: 12px; opacity: 0.75; }
-.sidebar-theme label { display: block; font-size: 12px; margin-bottom: 4px; opacity: 0.85; }
-.sidebar-theme select { width: 100%; padding: 7px 8px; border-radius: 6px; border: 0; color: #0f172a; }
-.nav-menu { display: flex; flex-direction: column; gap: 6px; flex: 1; }
-.nav-btn { width: 100%; text-align: left; padding: 9px 12px; border-radius: 8px; border: 0; background: transparent; color: #e2e8f0; cursor: pointer; font-size: 13px; }
-.nav-btn:hover, .nav-btn.active { background: rgba(255,255,255,0.16); color: #fff; font-weight: 600; }
-.sidebar-footer { border-top: 1px solid rgba(255,255,255,0.15); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
-.sidebar-actions { display: flex; gap: 8px; }
-
-.main-content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.bi-topbar { background: #fff; border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.bi-topbar-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.bi-ws-tag { background: #e0f2fe; color: var(--primary); font-weight: 700; font-size: 12px; padding: 3px 8px; border-radius: 6px; }
-.bi-topbar-right { display: flex; align-items: center; gap: 10px; }
-.bi-search-box { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; background: #f8fafc; }
-.bi-search-box input { border: 0; background: transparent; outline: none; font-size: 13px; width: 220px; }
-
-.page { display: none; padding: 18px 20px; flex-direction: column; gap: 16px; }
-.page.active { display: flex; }
-.panel, .card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-.slicer-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
-.slicer-title { font-weight: 700; font-size: 14px; }
-.slicer-presets { display: flex; gap: 6px; flex-wrap: wrap; }
-.preset-chip, .mini-tab, .subtab-btn { padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border); background: #f8fafc; cursor: pointer; font-size: 12px; }
-.preset-chip.active, .mini-tab.active, .subtab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-
-.filters-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.filters-grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.filter-item { display: flex; flex-direction: column; gap: 4px; }
-.filter-item label { font-size: 12px; font-weight: 600; color: var(--muted); }
-.filter-item select, .filter-item input { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; background: #fff; }
-
-.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.kpi-grid-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; }
-.kpi-value { font-size: 22px; font-weight: 800; margin: 6px 0 2px; }
-.kpi-sub { font-size: 12px; color: var(--muted); }
-
-.charts-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.span-2 { grid-column: span 2; }
-.chart-box { position: relative; height: 260px; margin-top: 10px; }
-.card-head-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
-.card-hint { font-size: 12px; color: var(--muted); }
-
-.table-wrap { overflow-x: auto; margin-top: 10px; }
-.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.data-table th, .data-table td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
-.data-table th.num, .data-table td.num { text-align: right; }
-.total-row td { font-weight: 700; background: #f1f5f9; }
-.btn-sm { padding: 6px 11px; border-radius: 7px; border: 1px solid var(--border); background: #fff; color: var(--text); cursor: pointer; font-size: 12px; font-weight: 600; }
-.btn-sm:hover { background: #f1f5f9; }
-.notice { margin: 12px 20px 0; padding: 10px 14px; border-radius: 8px; background: #e0f2fe; color: #0c4a6e; font-size: 13px; }
-.cross-filter-bar { display: flex; gap: 6px; flex-wrap: wrap; }
-.xf-chip { display: inline-flex; align-items: center; gap: 6px; background: #e0f2fe; color: #0369a1; padding: 3px 8px; border-radius: 999px; font-size: 12px; }
-.xf-chip button { border: 0; background: transparent; cursor: pointer; font-weight: 700; color: inherit; }
-.matrix-toolbar { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
-.spacer { flex: 1; }
-.subtabs-bar { display: flex; gap: 8px; flex-wrap: wrap; }
-.subtab-panel { display: none; }
-.subtab-panel.active { display: block; }
-.import-log { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; font-size: 12px; overflow-x: auto; margin-top: 12px; }
-
-@media (max-width: 1024px) {
-  .port-stage-wrap { grid-template-columns: 1fr; }
-  .port-containers-deck { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .kpi-grid-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .filters-grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .charts-grid-3 { grid-template-columns: 1fr; }
-  .span-2 { grid-column: span 1; }
-  .app-shell { flex-direction: column; }
-  .sidebar { width: 100%; }
-}
-@media (max-width: 560px) {
-  .port-containers-deck { grid-template-columns: 1fr; }
-  .filters-grid, .filters-grid-5, .kpi-grid, .kpi-grid-6 { grid-template-columns: 1fr; }
-}
-  </style>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/motion@11.11.13/dist/motion.js" defer></script>
+
+  <script src="./ui_enhance.js" defer></script>
   <script src="./config.js" defer></script>
   <script src="./demo-data.js" defer></script>
   <script src="./supabase_client.js" defer></script>
@@ -155,170 +24,88 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
 <body class="theme-light">
   <div id="splashScreen" class="splash-screen" aria-hidden="false">
     <div class="splash-card">
-      <div class="splash-badge">DATAPORT BI v3.0</div>
+      <div class="splash-badge">DATAPORT v3.0</div>
       <div class="splash-title">Ініціалізація аналітичної системи</div>
-      <div class="splash-sub">Міністерство з відновлення, інфраструктури та транспорту України</div>
-      <button id="skipSplashBtn" type="button" class="btn-sm">Продовжити</button>
+      <div class="splash-sub">Міністерство розвитку громад та територій України · ДМВВТ</div>
+      <button id="skipSplashBtn" type="button" class="btn-secondary">Продовжити</button>
     </div>
   </div>
 
-  <!-- PORT AUTH GATE -->
-  <section id="authGate" class="port-auth-gate" aria-label="Вхід до системи">
-    <header class="port-topbar">
-      <div class="port-brand">
-        <span>⚓</span>
-        <span>Міністерство з відновлення, інфраструктури та транспорту України • Департамент морського та внутрішнього водного транспорту</span>
+  <!-- ПРОСТА СТОРІНКА ВХОДУ -->
+  <section id="authGate" class="auth-gate" aria-label="Вхід до системи">
+    <header class="auth-topbar">
+      <div class="auth-brand">
+        <span aria-hidden="true">⚓</span>
+        <span>Департамент морського та внутрішнього водного транспорту</span>
       </div>
-      <div class="port-topbar-right">
-        <span class="port-loc-pill">• Київ</span>
-        <span class="port-mode-pill">ПК</span>
-      </div>
+      <span class="auth-pill">DataPort</span>
     </header>
 
-    <div class="port-stage-wrap">
-      <div class="port-login-card">
-        <div class="port-login-badge">⚓</div>
-        <h2>Вхід до аналітичної системи</h2>
-        <p class="port-login-sub">Департамент морського та внутрішнього водного транспорту</p>
+    <main class="auth-center">
+      <div class="auth-card">
+        <div class="auth-card-head">
+          <div class="auth-emblem" aria-hidden="true">⚓</div>
+          <div>
+            <h1>Вхід до DataPort</h1>
+            <p class="auth-sub">Система обліку та аналітики морських і річкових портів</p>
+          </div>
+        </div>
 
-        <form id="loginForm" class="port-login-form" novalidate>
-          <label for="accessEmail">Електронна пошта (Supabase Auth)</label>
-          <input id="accessEmail" name="email" type="email" autocomplete="username" placeholder="name@domain.gov.ua" />
-
-          <label for="accessPassword">Пароль доступу</label>
-          <div class="port-pwd-wrap">
-            <input id="accessPassword" name="password" type="password" autocomplete="current-password" placeholder="Введіть пароль доступу..." />
-            <button id="toggleLoginPwd" type="button" class="port-eye-btn" aria-label="Показати або приховати пароль">👁</button>
+        <form id="loginForm" class="auth-form" novalidate>
+          <div class="field">
+            <label for="accessEmail">Електронна пошта</label>
+            <input id="accessEmail" name="email" type="email" autocomplete="username" placeholder="name@domain.gov.ua" required />
           </div>
 
-          <button type="submit" class="port-submit-btn">→ Увійти в систему</button>
-          <div id="authError" class="port-auth-error" style="display:none;" role="alert"></div>
+          <div class="field">
+            <label for="accessPassword">Пароль доступу</label>
+            <div class="pwd-wrap">
+              <input id="accessPassword" name="password" type="password" autocomplete="current-password" placeholder="Введіть пароль..." required />
+              <button id="toggleLoginPwd" type="button" class="eye-btn" aria-label="Показати або приховати пароль">👁</button>
+            </div>
+          </div>
+
+          <button type="submit" class="btn-primary full-w">Увійти в систему</button>
+          <div id="authError" class="error-msg" style="display:none;" role="alert"></div>
         </form>
 
-        <button id="openManualFromAuth" type="button" class="port-manual-btn">📖 Інструкція</button>
-      </div>
-
-      <div class="port-scene-area">
-        <div class="port-cloud pc-1"></div>
-        <div class="port-cloud pc-2"></div>
-        <div class="port-cloud pc-3"></div>
-
-        <div class="port-scene-canvas">
-          <div class="port-ship" aria-label="Інтерактивне судно з модулями аналітики">
-            <div class="port-bridge">
-              <div class="port-funnel"></div>
-              <div class="port-mast"></div>
-              <div class="port-windows">
-                <span></span><span></span><span></span><span></span>
-                <span></span><span></span><span></span><span></span>
-              </div>
-              <div class="port-lifeboat"></div>
-            </div>
-
-            <div class="port-containers-deck">
-              <button type="button" class="port-c-tile c-teal" data-code="CARGO-40HC" data-title="Портовий вантажообіг" data-desc="Аналітика обсягів перевалки по портах, кластерах, напрямках та операторах." data-target-page="dashboard">
-                <span class="c-code">CARGO-40HC</span>
-                <span class="c-label">⚓ Портовий вантажообіг</span>
-              </button>
-
-              <button type="button" class="port-c-tile c-indigo" data-code="SIM-23M" data-title="Імпорт форм 23-м/25" data-desc="ETL-завантаження та верифікація статистичних форм з Excel/XLSX." data-target-page="import">
-                <span class="c-code">SIM-23M</span>
-                <span class="c-label">📥 Імпорт форм 23-м/25</span>
-              </button>
-
-              <button type="button" class="port-c-tile c-amber" data-code="GRID-20DV" data-title="Зведена сітка матриць" data-desc="OLAP-конструктор багатовимірних зведених матриць у тис. тонн або тоннах." data-target-page="matrix">
-                <span class="c-code">GRID-20DV</span>
-                <span class="c-label">⊞ Зведена сітка матриць</span>
-              </button>
-
-              <button type="button" class="port-c-tile c-orange" data-code="BERTH-40RF" data-title="Оператори й причали" data-desc="Показники роботи причалів, вантажообіг та суднозаходи (Форми 12 та 13)." data-target-page="berths">
-                <span class="c-code">BERTH-40RF</span>
-                <span class="c-label">⚓ Оператори й причали</span>
-              </button>
-
-              <button type="button" class="port-c-tile c-blue" data-code="LANE-40GP" data-title="Морські коридори" data-desc="Динаміка перевезень Українським морським коридором та зерновий експорт." data-target-page="corridors">
-                <span class="c-code">LANE-40GP</span>
-                <span class="c-label">〰 Морські коридори</span>
-              </button>
-
-              <button type="button" class="port-c-tile c-emerald" data-code="BULK-40HC" data-title="Зернові й навалочні" data-desc="Структура номенклатури вантажів, експортні партії та частки операторів." data-target-page="reports">
-                <span class="c-code">BULK-40HC</span>
-                <span class="c-label">❖ Зернові й навалочні</span>
-              </button>
-
-              <button type="button" class="port-c-tile c-indigo" data-code="INFO-GUARD" data-title="Безпека акваторії" data-desc="Моніторинг інцидентів, пошкоджень об'єктів та суден у морських портах." data-target-page="corridors">
-                <span class="c-code">INFO-GUARD</span>
-                <span class="c-label">▲ Безпека акваторії</span>
-              </button>
-
-              <button type="button" class="port-c-tile c-red" data-code="LOG-20OT" data-title="Вахтові PDF-звіти" data-desc="Формування аналітичних звітів, індексів CR3/CR5/HHI та експорт у PDF/XLSX." data-target-page="reports">
-                <span class="c-code">LOG-20OT</span>
-                <span class="c-label">📄 Вахтові PDF-звіти</span>
-              </button>
-
-              <button type="button" class="port-c-tile c-cyan" data-code="CALL-20V" data-title="Суднозаходи й рейси" data-desc="Облік суднозаходів, тоннажу та довідники NSI / операторів." data-target-page="directories">
-                <span class="c-code">CALL-20V</span>
-                <span class="c-label">⚓ Суднозаходи й рейси</span>
-              </button>
-            </div>
-
-            <div class="port-hull">
-              <div class="port-hull-stripe"></div>
-            </div>
-          </div>
-
-          <div id="portCrane" class="port-crane" title="Наведіть або натисніть для підйому контейнера GRID-20DV">
-            <div class="crane-jib"></div>
-            <div class="crane-hoist-line"></div>
-            <div class="crane-spreader"></div>
-            <div class="crane-lifted-container">GRID-20DV</div>
-            <div class="crane-leg-left"></div>
-            <div class="crane-leg-right"></div>
-            <div class="crane-gantry-base"></div>
-          </div>
-        </div>
-
-        <div class="port-sea-band">
-          <div class="port-wave-layer"></div>
-        </div>
-
-        <div class="port-hud-bar">
-          <div>
-            <div class="port-hud-kicker">ІНТЕРАКТИВНА СЦЕНА • 9 КОНТЕЙНЕРІВ</div>
-            <div id="portHudTitle" class="port-hud-title">Оберіть контейнер на судні для перегляду аналітики</div>
-            <div id="portHudDesc" class="port-hud-desc">9 палубних контейнерів відповідають модулям аналітики, звітів та імпорту. Наведіть на кран для плавного підйому контейнера GRID-20DV.</div>
-          </div>
-          <div class="port-hud-hint">Наведіть на контейнер або кран</div>
+        <div class="auth-card-foot">
+          <button id="openManualFromAuth" type="button" class="btn-ghost full-w">📖 Інструкція користувача</button>
         </div>
       </div>
-    </div>
+    </main>
 
-    <footer class="port-footer">
-      © 2026, Міністерство з відновлення, інфраструктури та транспорту України | Департамент морського та внутрішнього водного транспорту | Версія 3.0
+    <footer class="auth-footer">
+      © 2026 · Департамент морського та внутрішнього водного транспорту · Версія 3.0
     </footer>
   </section>
 
-  <!-- MAIN APPLICATION SHELL -->
+  <!-- ОСНОВНИЙ ІНТЕРФЕЙС -->
   <div id="appShell" class="app-shell" style="display:none;">
-    <aside class="sidebar">
-      <div class="sidebar-brand">
-        <div class="brand-logo">⚓ DataPort BI</div>
-        <div class="brand-sub">Морський та річковий транспорт</div>
+    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <aside id="appSidebar" class="sidebar" aria-label="Бічна панель">
+      <div class="sidebar-top">
+        <div class="sidebar-brand">
+          <div class="brand-logo">⚓ DataPort</div>
+          <div class="brand-sub">Морський та річковий транспорт</div>
+        </div>
+        <button id="closeMobileMenuBtn" type="button" class="mobile-close-btn" aria-label="Закрити меню">✕</button>
       </div>
 
       <div class="sidebar-theme">
         <label for="themeSelect">Тема оформлення</label>
         <select id="themeSelect">
-          <option value="theme-light">Світла (Enterprise)</option>
-          <option value="theme-dark">Темна (Night Watch)</option>
+          <option value="theme-light">Світла</option>
+          <option value="theme-dark">Темна</option>
           <option value="theme-high-contrast">Високий контраст</option>
         </select>
       </div>
 
       <nav id="navMenu" class="nav-menu" aria-label="Основна навігація">
-        <button type="button" class="nav-btn active" data-page="dashboard">📊 Виконавчий дашборд</button>
+        <button type="button" class="nav-btn active" data-page="dashboard">📊 Зведений дашборд</button>
         <button type="button" class="nav-btn" data-page="berths">⚓ Причали та суднозаходи</button>
-        <button type="button" class="nav-btn" data-page="matrix">⊞ Зведена матриця (OLAP)</button>
+        <button type="button" class="nav-btn" data-page="matrix">⊞ Зведена матриця</button>
         <button type="button" class="nav-btn" data-page="corridors">🚢 Морський коридор і безпека</button>
         <button type="button" class="nav-btn" data-page="reports">📈 Звіти та концентрація</button>
         <button type="button" class="nav-btn" data-page="import">📥 Імпорт даних (XLSX)</button>
@@ -327,7 +114,7 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
       </nav>
 
       <div class="sidebar-footer">
-        <span id="dbStatusBadge" class="status-badge">Демо / Локальний режим</span>
+        <span id="dbStatusBadge" class="status-badge">Підключення...</span>
         <div class="sidebar-actions">
           <button id="reloadDbBtn" type="button" class="btn-sm">↻ Оновити</button>
           <button id="logoutBtn" type="button" class="btn-sm">Вийти</button>
@@ -336,20 +123,21 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
     </aside>
 
     <main class="main-content">
-      <header class="bi-topbar">
-        <div class="bi-topbar-left">
-          <div class="bi-breadcrumb">
-            <span class="bi-ws-tag">DMVVT BI</span>
-            <span id="activePageTitle">Виконавчий дашборд вантажообігу</span>
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="mobileMenuBtn" type="button" class="mobile-menu-btn" aria-label="Відкрити меню" aria-expanded="false">☰</button>
+          <div class="breadcrumb">
+            <span class="ws-tag">ДМВВТ</span>
+            <span id="activePageTitle">Зведений дашборд вантажообігу</span>
           </div>
           <div id="activeCrossFilters" class="cross-filter-bar"></div>
         </div>
-        <div class="bi-topbar-right">
-          <div class="bi-search-box">
-            <span>🔍</span>
-            <input id="globalQuickSearch" type="search" placeholder="Пошук за портом, оператором, вантажем..." />
+        <div class="topbar-right">
+          <div class="search-box">
+            <span aria-hidden="true">🔍</span>
+            <input id="globalQuickSearch" type="search" placeholder="Пошук: порт, оператор, вантаж..." />
           </div>
-          <button id="resetAllFiltersBtn" type="button" class="btn-sm">Скинути фільтри</button>
+          <button id="resetAllFiltersBtn" type="button" class="btn-sm">Скинути</button>
         </div>
       </header>
 
@@ -357,7 +145,7 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
 
       <!-- PAGE: DASHBOARD -->
       <section id="page-dashboard" class="page active">
-        <div class="panel bi-slicer-panel">
+        <div class="panel slicer-panel">
           <div class="slicer-header">
             <span class="slicer-title">Фільтри та зрізи аналітики</span>
             <div class="slicer-presets">
@@ -397,43 +185,43 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
               <span class="kpi-label">Вантажообіг, тис. т</span>
               <span id="kpiPeriodBadge" class="kpi-badge">Місяць</span>
             </div>
-            <div id="kpiVolume" class="kpi-value">0.00</div>
+            <div id="kpiVolume" class="kpi-value tabular-nums">0.00</div>
             <div id="kpiYoyMom" class="kpi-sub">YoY: —</div>
           </div>
 
           <div class="card kpi-card kpi-accent-cyan">
             <div class="kpi-top"><span class="kpi-label">Суднозаходи, од.</span></div>
-            <div id="kpiVessels" class="kpi-value">0</div>
+            <div id="kpiVessels" class="kpi-value tabular-nums">0</div>
             <div id="kpiVesselsSub" class="kpi-sub">За обраним зрізом</div>
           </div>
 
           <div class="card kpi-card kpi-accent-indigo">
             <div class="kpi-top"><span class="kpi-label">Сер. партія на судно</span></div>
-            <div id="kpiAvgBatch" class="kpi-value">0.00 тис. т</div>
+            <div id="kpiAvgBatch" class="kpi-value tabular-nums">0.00 тис. т</div>
             <div class="kpi-sub">Обсяг / суднозаходи</div>
           </div>
 
           <div class="card kpi-card kpi-accent-emerald">
             <div class="kpi-top"><span class="kpi-label">Частка експорту</span></div>
-            <div id="kpiExportShare" class="kpi-value">0.0%</div>
-            <div id="kpiExportVol" class="kpi-sub">0.00 тис. т</div>
+            <div id="kpiExportShare" class="kpi-value tabular-nums">0.0%</div>
+            <div id="kpiExportVol" class="kpi-sub tabular-nums">0.00 тис. т</div>
           </div>
 
           <div class="card kpi-card kpi-accent-amber">
             <div class="kpi-top"><span class="kpi-label">Контейнерообіг, TEU</span></div>
-            <div id="kpiTeu" class="kpi-value">0</div>
+            <div id="kpiTeu" class="kpi-value tabular-nums">0</div>
             <div id="kpiTeuSub" class="kpi-sub">Двадцятифутовий еквівалент</div>
           </div>
 
           <div class="card kpi-card kpi-accent-slate">
             <div class="kpi-top"><span class="kpi-label">Активні оператори</span></div>
-            <div id="kpiActiveOps" class="kpi-value">0</div>
+            <div id="kpiActiveOps" class="kpi-value tabular-nums">0</div>
             <div id="kpiTopOpShare" class="kpi-sub">Лідер: —</div>
           </div>
         </div>
 
         <div class="charts-grid-3">
-          <div class="card span-2">
+          <div class="card span-2 chart-card">
             <div class="card-head-row">
               <div>
                 <h3>Вантажообіг по портах, тис. т</h3>
@@ -443,17 +231,17 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
             <div class="chart-box"><canvas id="chartPortsBar"></canvas></div>
           </div>
 
-          <div class="card">
+          <div class="card chart-card">
             <div class="card-head-row">
               <div>
-                <h3>Структура за формою власності</h3>
+                <h3>Форма власності</h3>
                 <span class="card-hint">Державна / приватна / інша</span>
               </div>
             </div>
             <div class="chart-box"><canvas id="chartOwnershipDoughnut"></canvas></div>
           </div>
 
-          <div class="card">
+          <div class="card chart-card">
             <div class="card-head-row">
               <div>
                 <h3>Топ-8 номенклатур вантажів</h3>
@@ -463,11 +251,11 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
             <div class="chart-box"><canvas id="chartCargoMix"></canvas></div>
           </div>
 
-          <div class="card span-2">
+          <div class="card span-2 chart-card shadcn-area-card">
             <div class="card-head-row">
               <div>
                 <h3>Динаміка вантажообігу по періодах</h3>
-                <span class="card-hint">Порівняння з попереднім роком</span>
+                <span class="card-hint">Плавний тренд з порівнянням до попереднього року</span>
               </div>
               <div class="chart-toggle-group">
                 <button type="button" class="mini-tab active" data-trend-mode="directions">Загальна</button>
@@ -508,7 +296,7 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
 
       <!-- PAGE: BERTHS -->
       <section id="page-berths" class="page">
-        <div class="panel bi-slicer-panel">
+        <div class="panel slicer-panel">
           <div class="filters-grid">
             <div class="filter-item">
               <label for="berthPeriod">Період</label>
@@ -528,24 +316,24 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
         <div class="kpi-grid">
           <div class="card kpi-card">
             <div class="kpi-label">Перевалка на причалах, тис. т</div>
-            <div id="berthKpiTonnage" class="kpi-value">0.00</div>
+            <div id="berthKpiTonnage" class="kpi-value tabular-nums">0.00</div>
           </div>
           <div class="card kpi-card">
             <div class="kpi-label">Активні причали</div>
-            <div id="berthKpiCount" class="kpi-value">0</div>
+            <div id="berthKpiCount" class="kpi-value tabular-nums">0</div>
           </div>
           <div class="card kpi-card">
             <div class="kpi-label">Зафіксовано суднозаходів</div>
-            <div id="berthKpiCalls" class="kpi-value">0</div>
+            <div id="berthKpiCalls" class="kpi-value tabular-nums">0</div>
           </div>
           <div class="card kpi-card">
             <div class="kpi-label">Сер. навантаження на причал</div>
-            <div id="berthKpiAvgPerBerth" class="kpi-value">0.00 тис. т</div>
+            <div id="berthKpiAvgPerBerth" class="kpi-value tabular-nums">0.00 тис. т</div>
           </div>
         </div>
 
         <div class="card">
-          <h3>Вантажообіг за причалами (Форма 12)</h3>
+          <h3>Вантажообіг за причалами (Форма 13)</h3>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
@@ -563,7 +351,7 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
         </div>
 
         <div class="card">
-          <h3>Суднозаходи (Форма 13)</h3>
+          <h3>Суднозаходи (Форма 12)</h3>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
@@ -583,7 +371,7 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
 
       <!-- PAGE: MATRIX -->
       <section id="page-matrix" class="page">
-        <div class="panel bi-slicer-panel">
+        <div class="panel slicer-panel">
           <div class="filters-grid filters-grid-5">
             <div class="filter-item">
               <label for="matPeriod">Період</label>
@@ -619,7 +407,7 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
             </div>
           </div>
           <div class="matrix-toolbar">
-            <label><input id="matHeatmapChk" type="checkbox" /> Теплова підсвітка</label>
+            <label class="checkbox-label"><input id="matHeatmapChk" type="checkbox" /> Теплова підсвітка</label>
             <div class="spacer"></div>
             <button id="exportMatrixXlsxBtn" type="button" class="btn-sm">⬇ Експорт CSV</button>
             <button id="exportMatrixPdfBtn" type="button" class="btn-sm">🖨 Друк / PDF</button>
@@ -627,7 +415,7 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
         </div>
 
         <div class="card">
-          <h3>Зведена OLAP-матриця</h3>
+          <h3>Зведена матриця</h3>
           <div class="table-wrap">
             <table id="matrixTable" class="data-table">
               <thead id="matrixThead"></thead>
@@ -640,7 +428,7 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
 
       <!-- PAGE: CORRIDORS -->
       <section id="page-corridors" class="page">
-        <div class="panel bi-slicer-panel">
+        <div class="panel slicer-panel">
           <div class="filters-grid">
             <div class="filter-item">
               <label for="corCluster">Кластер</label>
@@ -662,20 +450,20 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
         <div class="kpi-grid">
           <div class="card kpi-card">
             <div class="kpi-label">Обсяг коридором, тис. т</div>
-            <div id="corKpiTotal" class="kpi-value">0.0</div>
+            <div id="corKpiTotal" class="kpi-value tabular-nums">0.0</div>
           </div>
           <div class="card kpi-card">
             <div class="kpi-label">Зернові вантажі, тис. т</div>
-            <div id="corKpiGrain" class="kpi-value">0.0</div>
+            <div id="corKpiGrain" class="kpi-value tabular-nums">0.0</div>
             <div id="corKpiGrainShare" class="kpi-sub">Частка зерна: 0.0%</div>
           </div>
           <div class="card kpi-card">
             <div class="kpi-label">Судна в коридорі</div>
-            <div id="corKpiVessels" class="kpi-value">0</div>
+            <div id="corKpiVessels" class="kpi-value tabular-nums">0</div>
           </div>
           <div class="card kpi-card kpi-accent-danger">
             <div class="kpi-label">Об'єкти / Судна (інциденти)</div>
-            <div id="corKpiAttacks" class="kpi-value">0 / 0</div>
+            <div id="corKpiAttacks" class="kpi-value tabular-nums">0 / 0</div>
             <div id="corKpiCasualties" class="kpi-sub">Постраждалих: 0</div>
           </div>
         </div>
@@ -703,7 +491,7 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
 
       <!-- PAGE: REPORTS -->
       <section id="page-reports" class="page">
-        <div class="panel bi-slicer-panel">
+        <div class="panel slicer-panel">
           <div class="filters-grid">
             <div class="filter-item">
               <label for="repPeriod">Період</label>
@@ -729,19 +517,19 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
         <div class="kpi-grid">
           <div class="card kpi-card">
             <div class="kpi-label">Кількість операторів</div>
-            <div id="repOpsCount" class="kpi-value">0</div>
+            <div id="repOpsCount" class="kpi-value tabular-nums">0</div>
           </div>
           <div class="card kpi-card">
             <div class="kpi-label">Індекс CR3</div>
-            <div id="repCr3" class="kpi-value">0.0%</div>
+            <div id="repCr3" class="kpi-value tabular-nums">0.0%</div>
           </div>
           <div class="card kpi-card">
             <div class="kpi-label">Індекс CR5</div>
-            <div id="repCr5" class="kpi-value">0.0%</div>
+            <div id="repCr5" class="kpi-value tabular-nums">0.0%</div>
           </div>
           <div class="card kpi-card">
             <div class="kpi-label">Індекс Герфіндаля (HHI)</div>
-            <div id="repHhi" class="kpi-value">0</div>
+            <div id="repHhi" class="kpi-value tabular-nums">0</div>
             <div id="repHhiDesc" class="kpi-sub">—</div>
           </div>
         </div>
@@ -761,21 +549,21 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
       <!-- PAGE: IMPORT -->
       <section id="page-import" class="page">
         <div class="card">
-          <h3>ETL-завантаження статистичних даних</h3>
-          <p class="card-hint">Підтримується локальний попередній перегляд і завантаження файлів у поточну сесію.</p>
+          <h3>Завантаження статистичних форм (XLSX)</h3>
+          <p class="card-hint">Оберіть один або кілька файлів форм 23-м (з ПО), 25-вод або «Коридори» для перевірки та запису в базу даних.</p>
           <div class="filters-grid">
             <div class="filter-item">
-              <label for="xlsxFileInput">Файли даних (XLSX) — можна обрати кілька</label>
+              <label for="xlsxFileInput">Файли даних (XLSX)</label>
               <input id="xlsxFileInput" type="file" accept=".xlsx,.xls,.csv,.json" multiple />
               <div id="selectedFilesList" class="muted" style="font-size:12px;margin-top:6px;"></div>
             </div>
             <div class="filter-item">
-              <label><input id="includePrevYearChk" type="checkbox" checked /> Враховувати показники минулого року</label>
+              <label class="checkbox-label"><input id="includePrevYearChk" type="checkbox" checked /> Враховувати показники минулого року</label>
             </div>
           </div>
           <div class="matrix-toolbar">
             <button id="previewOnlyBtn" type="button" class="btn-sm">Перевірити файли</button>
-            <button id="parseAndSaveBtn" type="button" class="btn-sm">Обробити та зберегти в Supabase</button>
+            <button id="parseAndSaveBtn" type="button" class="btn-primary btn-sm-primary">Обробити та зберегти в Supabase</button>
             <button id="reloadFromDbBtn" type="button" class="btn-sm">Оновити з БД</button>
           </div>
           <pre id="importLog" class="import-log">Очікування файлу для перевірки...</pre>
@@ -809,7 +597,7 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
         </div>
 
         <div id="subtab-ops" class="subtab-panel card">
-          <h3>Довідник портових операторів (NSI)</h3>
+          <h3>Довідник портових операторів</h3>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
@@ -845,14 +633,14 @@ html, body { margin: 0; padding: 0; font-family: system-ui, -apple-system, "Sego
 
       <!-- PAGE: MANUAL -->
       <section id="page-manual" class="page">
-        <div class="card">
-          <h3>Регламент роботи та інструкція користувача DataPort BI</h3>
+        <div class="card manual-body">
+          <h3>Регламент роботи та інструкція користувача DataPort</h3>
           <p>Система призначена для оперативного моніторингу вантажообігу морських і річкових портів, аналізу концентрації операторів та формування аналітичних звітів.</p>
           <ul>
-            <li><strong>Виконавчий дашборд:</strong> перегляд ключових KPI, інтерактивних графіків із крос-фільтрацією та рейтингу операторів.</li>
-            <li><strong>Зведена матриця (OLAP):</strong> побудова багатовимірних зрізів за періодом, одиницями виміру, рядками та стовпцями.</li>
-            <li><strong>Морський коридор і безпека:</strong> аналіз вантажопотоків коридором та журналу інцидентів.</li>
-            <li><strong>Звіти та концентрація:</strong> розрахунок індексів CR3, CR5 та Герфіндаля (HHI) з можливістю експорту та друку.</li>
+            <li><strong>Зведений дашборд:</strong> ключові KPI, графіки з крос-фільтрацією та рейтинг операторів.</li>
+            <li><strong>Зведена матриця:</strong> багатовимірні зрізи за періодом, одиницями виміру, рядками та стовпцями.</li>
+            <li><strong>Морський коридор і безпека:</strong> вантажопотоки коридором та журнал інцидентів.</li>
+            <li><strong>Звіти та концентрація:</strong> індекси CR3, CR5 та Герфіндаля (HHI) з експортом у CSV та друк у PDF.</li>
           </ul>
           <button id="backToAuthOrDashBtn" type="button" class="btn-sm">← Назад</button>
         </div>
