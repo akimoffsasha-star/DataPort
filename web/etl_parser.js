@@ -698,7 +698,8 @@
     const fileType = detectFileType(fileName, wb.SheetNames);
     const fnLower = String(fileName || "").toLowerCase();
 
-    if (/\bбез\s*по\b|без_по|безпо/i.test(fnLower)) {
+    // Кириличні межі (JS \b не працює для кирилиці!)
+    if (/(?:^|[\s._,(])без[\s._-]*по(?:$|[\s._,)])|без_по|безпо/i.test(fnLower)) {
       return {
         fileType,
         skipped: true,
@@ -707,7 +708,7 @@
     }
 
     if (/січень\s*[-–]\s*\w+|за\s+січень\s*[-–]/i.test(fnLower) ||
-        /січень\s*-\s*(лютий|березень|квітень|травень|червень|липень|серпень|вересень|жовтень)/i.test(fnLower)) {
+        /січень\s*-\s*(лютий|березень|квітень|травень|червень|липень|серпень|вересень|жовтень|листопад|грудень)/i.test(fnLower)) {
       return {
         fileType,
         skipped: true,

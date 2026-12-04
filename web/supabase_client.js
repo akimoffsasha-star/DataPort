@@ -1,4 +1,4 @@
-/* DataPort BI — Full Supabase Auth + Read/Write client */
+/*DataPort — Full Supabase Auth + Read/Write client (включно з Формами 12/13 та MV-кешем) */
 (function () {
   "use strict";
 
@@ -124,6 +124,10 @@
   }
 
   function mapCargoViewRow(r) {
+    const unit = String(r.unit || "тис. тонн");
+    const rawVol = Number(r.volume) || 0;
+    const isTeu = /teu/i.test(unit);
+    const isPcs = /шт/i.test(unit);
     return {
       period: r.period_str || (r.report_date ? String(r.report_date).slice(0, 7) : ""),
       report_date: r.report_date,
@@ -135,11 +139,12 @@
       cargo_name: r.cargo_name || "",
       operator_name: r.operator_name || "",
       ownership_type: r.ownership_type || "",
-      volume: Number(r.volume) || 0,
-      prev_year: Number(r.volume_prev_year) || 0,
-      teu: /teu/i.test(String(r.unit || "")) ? Number(r.volume) || 0 : 0,
+      volume: isTeu || isPcs ? 0 : rawVol,
+      raw_volume: rawVol,
+      prev_year: isTeu || isPcs ? 0 : Number(r.volume_prev_year) || 0,
+      teu: isTeu ? rawVol : 0,
       vessels: 0,
-      unit: r.unit || "тис. тонн"
+      unit
     };
   }
 
@@ -147,7 +152,6 @@
     const client = ensureSdk();
     if (!client) return null;
 
-    // Prefer analytics view; fall back to empty arrays on missing objects
     let cargoRaw = [];
     try {
       cargoRaw = await fetchAllRows(client, "v_cargo_analytics");
@@ -157,15 +161,19 @@
 
     let ports = [], operators = [], vessels = [], notes = [];
     let corCargo = [], corVessels = [], attacks = [];
+    let shipCallsRaw = [], berthsRaw = [];
+
     try {
-      [ports, operators, vessels, notes, corCargo, corVessels, attacks] = await Promise.all([
+      [ports, operators, vessels, notes, corCargo, corVessels, attacks, shipCallsRaw, berthsRaw] = await Promise.all([
         fetchAllRows(client, "dim_ports").catch(() => []),
         fetchAllRows(client, "dim_operators").catch(() => []),
         fetchAllRows(client, "fact_port_vessels").catch(() => []),
         fetchAllRows(client, "fact_operator_notes").catch(() => []),
         fetchAllRows(client, "fact_corridors_cargo").catch(() => []),
         fetchAllRows(client, "fact_corridors_vessels").catch(() => []),
-        fetchAllRows(client, "fact_corridors_attacks").catch(() => [])
+        fetchAllRows(client, "fact_corridors_attacks").catch(() => []),
+        fetchAllRows(client, "fact_ship_calls").catch(() => []),
+        fetchAllRows(client, "fact_berth_cargo").catch(() => [])
       ]);
     } catch (e) {
       console.warn("dim/fact fetch:", e?.message || e);
@@ -176,25 +184,37 @@
 
     const cargo = (cargoRaw || []).map(mapCargoViewRow);
 
-    // attach vessel counts to cargo periods where possible
-    const vesselByPortDate = {};
-    (vessels || []).forEach((v) => {
-      const p = portById[v.port_id];
-      const key = `${v.report_date}|${p ? p.port_name : v.port_id}`;
-      vesselByPortDate[key] = (vesselByPortDate[key] || 0) + (Number(v.vessels_count) || 0);
-    });
-
-    const shipCalls = (vessels || []).map((v) => {
+    const portVessels = (vessels || []).map((v) => {
       const p = portById[v.port_id];
       return {
         period: String(v.report_date || "").slice(0, 7),
+        report_date: v.report_date || "",
         port_name: p ? p.port_name : "",
-        vessel_name: "",
-        cargo_name: "",
-        tonnage: 0,
+        cluster: p ? p.cluster : "",
         vessels_count: Number(v.vessels_count) || 0
       };
     });
+
+    const shipCalls = (shipCallsRaw || []).map((s) => ({
+      period: String(s.report_month || s.arrival_ts || "").slice(0, 7),
+      port_name: s.port_name || "",
+      vessel_name: s.ship_name || "",
+      ship_name: s.ship_name || "",
+      arrival_ts: s.arrival_ts || "",
+      cargo_name: s.cargo_name || "",
+      tonnage: Number(s.cargo_qty) || 0
+    }));
+
+    const berths = (berthsRaw || []).map((b) => ({
+      period: b.period_str || (b.report_year && b.report_month ? `${b.report_year}-${String(b.report_month).padStart(2, "0")}` : ""),
+      port_name: b.port_name || "",
+      berth_name: b.berth_name || "",
+      operator_name: b.operator_name || "",
+      cargo_name: b.cargo_name || "",
+      direction: b.direction || "",
+      volume: Number(b.volume) || 0,
+      unit: b.unit || "тис. тонн"
+    }));
 
     const notesMapped = (notes || []).map((n) => {
       const p = portById[n.port_id];
@@ -219,7 +239,6 @@
       };
     });
 
-    // Aggregate corridor cargo for UI
     const corrAgg = {};
     (corCargo || []).forEach((r) => {
       const period = r.period_str || String(r.report_date || "").slice(0, 7);
@@ -258,8 +277,9 @@
 
     return {
       cargo,
+      portVessels,
       shipCalls,
-      berths: [],
+      berths,
       corridors: Object.values(corrAgg),
       corridorsRaw: corCargo || [],
       corridorsVessels: corVessels || [],
@@ -270,86 +290,72 @@
   }
 
   // ---------- Write helpers ----------
-  async function ensurePort(client, cache, portName, cluster) {
-    const key = String(portName || "").trim();
-    if (!key) throw new Error("Порожня назва порту");
-    if (cache.ports[key]) return cache.ports[key];
-    const { data: existing, error: selErr } = await client
-      .from("dim_ports")
-      .select("port_id, port_name, cluster")
-      .eq("port_name", key)
-      .maybeSingle();
-    if (selErr) throw selErr;
-    if (existing) {
-      cache.ports[key] = existing.port_id;
-      return existing.port_id;
+  async function ensurePortsBatch(client, cache, items) {
+    const missing = new Map();
+    for (const { portName, cluster } of items) {
+      const key = String(portName || "").trim();
+      if (key && !cache.ports[key] && !missing.has(key)) {
+        missing.set(key, { port_name: key, cluster: cluster || "Інші" });
+      }
     }
-    const { data: inserted, error: insErr } = await client
+    if (!missing.size) return;
+    const rows = Array.from(missing.values());
+    const { data, error } = await client
       .from("dim_ports")
-      .insert({ port_name: key, cluster: cluster || "Інші" })
-      .select("port_id")
-      .single();
-    if (insErr) throw insErr;
-    cache.ports[key] = inserted.port_id;
-    return inserted.port_id;
+      .upsert(rows, { onConflict: "port_name" })
+      .select("port_id, port_name");
+    if (error) throw error;
+    (data || []).forEach((p) => { cache.ports[p.port_name] = p.port_id; });
   }
 
-  async function ensureOperator(client, cache, rawName, portId, ownership) {
-    const key = String(rawName || "").trim();
-    if (!key) throw new Error("Порожня назва оператора");
-    if (cache.operators[key]) return cache.operators[key];
-    const { data: existing, error: selErr } = await client
-      .from("dim_operators")
-      .select("operator_id, raw_name")
-      .eq("raw_name", key)
-      .maybeSingle();
-    if (selErr) throw selErr;
-    if (existing) {
-      cache.operators[key] = existing.operator_id;
-      return existing.operator_id;
+  async function ensureOperatorsBatch(client, cache, items) {
+    const missing = new Map();
+    for (const { rawName, portId, ownership } of items) {
+      const key = String(rawName || "").trim();
+      if (key && !cache.operators[key] && !missing.has(key)) {
+        missing.set(key, {
+          raw_name: key,
+          canonical_name: key,
+          port_id: portId || null,
+          ownership_type: ownership || "Не визначено"
+        });
+      }
     }
-    const { data: inserted, error: insErr } = await client
-      .from("dim_operators")
-      .insert({
-        raw_name: key,
-        canonical_name: key,
-        port_id: portId || null,
-        ownership_type: ownership || "Не визначено"
-      })
-      .select("operator_id")
-      .single();
-    if (insErr) throw insErr;
-    cache.operators[key] = inserted.operator_id;
-    return inserted.operator_id;
+    if (!missing.size) return;
+    const rows = Array.from(missing.values());
+    for (let i = 0; i < rows.length; i += 200) {
+      const { data, error } = await client
+        .from("dim_operators")
+        .upsert(rows.slice(i, i + 200), { onConflict: "raw_name" })
+        .select("operator_id, raw_name");
+      if (error) throw error;
+      (data || []).forEach((o) => { cache.operators[o.raw_name] = o.operator_id; });
+    }
   }
 
-  async function ensureCargo(client, cache, cargoName, group1, group2, unit) {
-    const key = String(cargoName || "").trim();
-    if (!key) throw new Error("Порожня номенклатура вантажу");
-    if (cache.cargo[key]) return cache.cargo[key];
-    const { data: existing, error: selErr } = await client
-      .from("dim_cargo")
-      .select("cargo_id, cargo_name")
-      .eq("cargo_name", key)
-      .maybeSingle();
-    if (selErr) throw selErr;
-    if (existing) {
-      cache.cargo[key] = existing.cargo_id;
-      return existing.cargo_id;
+  async function ensureCargoBatch(client, cache, items) {
+    const missing = new Map();
+    for (const { cargoName, group1, group2, unit } of items) {
+      const key = String(cargoName || "").trim();
+      if (key && !cache.cargo[key] && !missing.has(key)) {
+        missing.set(key, {
+          cargo_name: key,
+          group_level_1: group1 || null,
+          group_level_2: group2 || null,
+          unit: unit || "тис. тонн"
+        });
+      }
     }
-    const { data: inserted, error: insErr } = await client
-      .from("dim_cargo")
-      .insert({
-        cargo_name: key,
-        group_level_1: group1 || null,
-        group_level_2: group2 || null,
-        unit: unit || "тис. тонн"
-      })
-      .select("cargo_id")
-      .single();
-    if (insErr) throw insErr;
-    cache.cargo[key] = inserted.cargo_id;
-    return inserted.cargo_id;
+    if (!missing.size) return;
+    const rows = Array.from(missing.values());
+    for (let i = 0; i < rows.length; i += 200) {
+      const { data, error } = await client
+        .from("dim_cargo")
+        .upsert(rows.slice(i, i + 200), { onConflict: "cargo_name" })
+        .select("cargo_id, cargo_name");
+      if (error) throw error;
+      (data || []).forEach((c) => { cache.cargo[c.cargo_name] = c.cargo_id; });
+    }
   }
 
   async function chunkedInsert(client, table, rows, size) {
@@ -363,19 +369,38 @@
 
   async function save23M(client, cache, records) {
     if (!records || !records.length) return { inserted: 0 };
-    // Group by report_date + direction for replace semantics
+
+    await ensurePortsBatch(client, cache, records.map((r) => ({ portName: r.port_name, cluster: r.cluster })));
+    await ensureOperatorsBatch(
+      client,
+      cache,
+      records.map((r) => ({
+        rawName: r.operator_name,
+        portId: cache.ports[String(r.port_name || "").trim()],
+        ownership: r.ownership_type
+      }))
+    );
+    await ensureCargoBatch(
+      client,
+      cache,
+      records.map((r) => ({
+        cargoName: r.cargo_name,
+        group1: r.group_level_1,
+        group2: r.group_level_2,
+        unit: r.unit
+      }))
+    );
+
     const byKey = {};
     for (const r of records) {
-      const d = r.report_date;
-      const dir = r.direction;
-      const k = d + "||" + dir;
+      const k = r.report_date + "||" + r.direction;
       if (!byKey[k]) byKey[k] = [];
       byKey[k].push(r);
     }
+
     let inserted = 0;
     for (const [k, group] of Object.entries(byKey)) {
       const [reportDate, direction] = k.split("||");
-      // delete existing for this date+direction (full month reload)
       const { error: delErr } = await client
         .from("fact_cargo_turnover")
         .delete()
@@ -383,28 +408,32 @@
         .eq("direction", direction);
       if (delErr) throw delErr;
 
-      const rows = [];
+      // Дедуплікація по бізнес-ключу uq_fact_cargo_biz
+      const dedup = new Map();
       for (const r of group) {
-        const portId = await ensurePort(client, cache, r.port_name, r.cluster);
-        const opId = await ensureOperator(client, cache, r.operator_name, portId, r.ownership_type);
-        const cargoId = await ensureCargo(
-          client,
-          cache,
-          r.cargo_name,
-          r.group_level_1,
-          r.group_level_2,
-          r.unit
-        );
-        rows.push({
-          report_date: reportDate,
-          direction,
-          port_id: portId,
-          operator_id: opId,
-          cargo_id: cargoId,
-          unit: r.unit || "тис. тонн",
-          volume: Number(r.volume) || 0
-        });
+        const portId = cache.ports[String(r.port_name || "").trim()];
+        const opId = cache.operators[String(r.operator_name || "").trim()];
+        const cargoId = cache.cargo[String(r.cargo_name || "").trim()];
+        const unit = r.unit || "тис. тонн";
+        if (!portId || !opId || !cargoId) continue;
+        const bizKey = `${reportDate}|${direction}|${portId}|${opId}|${cargoId}|${unit}`;
+        const prev = dedup.get(bizKey);
+        const vol = Number(r.volume) || 0;
+        if (prev) {
+          prev.volume = Math.round((prev.volume + vol) * 1000) / 1000;
+        } else {
+          dedup.set(bizKey, {
+            report_date: reportDate,
+            direction,
+            port_id: portId,
+            operator_id: opId,
+            cargo_id: cargoId,
+            unit,
+            volume: vol
+          });
+        }
       }
+      const rows = Array.from(dedup.values());
       await chunkedInsert(client, "fact_cargo_turnover", rows);
       inserted += rows.length;
     }
@@ -412,42 +441,133 @@
   }
 
   async function save25Vod(client, cache, vessels, notes) {
-    let vIns = 0;
-    let nIns = 0;
-    if (vessels && vessels.length) {
-      for (const v of vessels) {
-        const portId = await ensurePort(client, cache, v.port_name);
-        const { error } = await client.from("fact_port_vessels").upsert(
-          {
-            report_date: v.report_date,
-            port_id: portId,
-            vessels_count: Number(v.vessels_count) || 0
-          },
-          { onConflict: "report_date,port_id" }
-        );
-        if (error) throw error;
-        vIns += 1;
-      }
+    const portItems = [
+      ...(vessels || []).map((v) => ({ portName: v.port_name })),
+      ...(notes || []).map((n) => ({ portName: n.port_name }))
+    ];
+    await ensurePortsBatch(client, cache, portItems);
+    await ensureOperatorsBatch(
+      client,
+      cache,
+      (notes || []).map((n) => ({
+        rawName: n.operator_name,
+        portId: cache.ports[String(n.port_name || "").trim()]
+      }))
+    );
+
+    const vMap = new Map();
+    for (const v of vessels || []) {
+      const portId = cache.ports[String(v.port_name || "").trim()];
+      if (!portId) continue;
+      vMap.set(`${v.report_date}|${portId}`, {
+        report_date: v.report_date,
+        port_id: portId,
+        vessels_count: Number(v.vessels_count) || 0
+      });
     }
-    if (notes && notes.length) {
-      for (const n of notes) {
-        const portId = await ensurePort(client, cache, n.port_name);
-        const opId = await ensureOperator(client, cache, n.operator_name, portId);
-        const { error } = await client.from("fact_operator_notes").upsert(
-          {
-            report_date: n.report_date,
-            port_id: portId,
-            operator_id: opId,
-            decline_reason: n.decline_reason || null,
-            work_done: n.work_done || null
-          },
-          { onConflict: "report_date,port_id,operator_id" }
-        );
-        if (error) throw error;
-        nIns += 1;
-      }
+    const vRows = Array.from(vMap.values());
+    for (let i = 0; i < vRows.length; i += 200) {
+      const { error } = await client
+        .from("fact_port_vessels")
+        .upsert(vRows.slice(i, i + 200), { onConflict: "report_date,port_id" });
+      if (error) throw error;
     }
-    return { vessels: vIns, notes: nIns };
+
+    const nMap = new Map();
+    for (const n of notes || []) {
+      const portId = cache.ports[String(n.port_name || "").trim()];
+      const opId = cache.operators[String(n.operator_name || "").trim()];
+      if (!portId || !opId) continue;
+      nMap.set(`${n.report_date}|${portId}|${opId}`, {
+        report_date: n.report_date,
+        port_id: portId,
+        operator_id: opId,
+        decline_reason: n.decline_reason || null,
+        work_done: n.work_done || null
+      });
+    }
+    const nRows = Array.from(nMap.values());
+    for (let i = 0; i < nRows.length; i += 200) {
+      const { error } = await client
+        .from("fact_operator_notes")
+        .upsert(nRows.slice(i, i + 200), { onConflict: "report_date,port_id,operator_id" });
+      if (error) throw error;
+    }
+
+    return { vessels: vRows.length, notes: nRows.length };
+  }
+
+  async function saveForm12(client, records, fileName) {
+    if (!records || !records.length) return 0;
+    const byMonth = {};
+    for (const r of records) {
+      const m = String(r.report_month || "").slice(0, 7);
+      if (!m) continue;
+      if (!byMonth[m]) byMonth[m] = [];
+      byMonth[m].push({
+        report_month: m,
+        port_name: r.port || r.port_name || "Не вказано",
+        seq_no: r.seq_no ?? null,
+        arrival_ts: r.arrival_ts || null,
+        departure_ts: r.departure_ts || null,
+        imo: r.imo || null,
+        ship_name: r.ship_name || "Не вказано",
+        ship_type: r.ship_type || null,
+        flag: r.flag || null,
+        dwt: r.dwt ?? null,
+        purpose: r.purpose || null,
+        cargo_name: r.cargo_name || null,
+        cargo_qty: r.cargo_qty ?? null,
+        agent: r.agent || null,
+        source_file: r.source_file || fileName || null
+      });
+    }
+    let inserted = 0;
+    for (const [monthStr, rows] of Object.entries(byMonth)) {
+      const { error: delErr } = await client
+        .from("fact_ship_calls")
+        .delete()
+        .eq("report_month", monthStr);
+      if (delErr) throw delErr;
+      await chunkedInsert(client, "fact_ship_calls", rows);
+      inserted += rows.length;
+    }
+    return inserted;
+  }
+
+  async function saveForm13(client, records, fileName) {
+    if (!records || !records.length) return 0;
+    const byPeriod = {};
+    for (const r of records) {
+      const yr = Number(r.report_year) || new Date().getFullYear();
+      const mo = Number(r.report_month) || 1;
+      const periodStr = `${yr}-${String(mo).padStart(2, "0")}`;
+      if (!byPeriod[periodStr]) byPeriod[periodStr] = [];
+      byPeriod[periodStr].push({
+        report_year: yr,
+        report_month: mo,
+        period_str: periodStr,
+        port_name: r.port || r.port_name || "Не вказано",
+        operator_name: r.operator || r.operator_name || null,
+        berth_name: r.berth || r.berth_name || null,
+        cargo_name: r.cargo_type || r.cargo_name || null,
+        direction: r.direction || null,
+        volume: Number(r.volume) || 0,
+        unit: r.unit || "тис. тонн",
+        source_file: r.source_file || fileName || null
+      });
+    }
+    let inserted = 0;
+    for (const [periodStr, rows] of Object.entries(byPeriod)) {
+      const { error: delErr } = await client
+        .from("fact_berth_cargo")
+        .delete()
+        .eq("period_str", periodStr);
+      if (delErr) throw delErr;
+      await chunkedInsert(client, "fact_berth_cargo", rows);
+      inserted += rows.length;
+    }
+    return inserted;
   }
 
   async function saveCorridors(client, corridorsObj) {
@@ -455,12 +575,8 @@
     const vessels = corridorsObj?.vessels || [];
     const attacks = corridorsObj?.attacks || [];
 
-    // Full replace as documented
-    const { error: e1 } = await client.from("fact_corridors_cargo").delete().neq("port_name", "");
-    if (e1) {
-      // empty table may fail neq; try delete all via gte
-      await client.from("fact_corridors_cargo").delete().gte("report_date", "1900-01-01");
-    }
+    const { error: e1 } = await client.from("fact_corridors_cargo").delete().gte("report_date", "1900-01-01");
+    if (e1) console.warn(e1);
     const { error: e2 } = await client.from("fact_corridors_vessels").delete().gte("report_date", "1900-01-01");
     if (e2) console.warn(e2);
     const { error: e3 } = await client.from("fact_corridors_attacks").delete().gte("attack_date", "1900-01-01");
@@ -504,87 +620,93 @@
         delta_vessels: a.delta_vessels ?? a.vessels_delta ?? null,
         delta_casualties: a.delta_casualties ?? a.casualties_delta ?? null
       }));
-      // upsert by primary key attack_date
       for (let i = 0; i < rows.length; i += 200) {
-        const slice = rows.slice(i, i + 200);
         const { error } = await client
           .from("fact_corridors_attacks")
-          .upsert(slice, { onConflict: "attack_date" });
+          .upsert(rows.slice(i, i + 200), { onConflict: "attack_date" });
         if (error) throw error;
       }
     }
-    return {
-      cargo: cargo.length,
-      vessels: vessels.length,
-      attacks: attacks.length
-    };
+    return { cargo: cargo.length, vessels: vessels.length, attacks: attacks.length };
   }
 
-  /**
-   * Save array of { fileName, result } from ExcelParserJS
-   */
-  async function saveParsedBatch(parsedItems) {
+  async function saveParsedBatch(parsedItems, onProgress) {
     const client = ensureSdk();
     if (!client) throw new Error("Supabase не налаштовано");
 
-    // Ensure authenticated session for RLS write
     const { data: sess } = await client.auth.getSession();
     if (!sess?.session) {
       throw new Error("Немає активної сесії Supabase. Увійдіть як admin/editor.");
     }
 
     const cache = { ports: {}, operators: {}, cargo: {} };
-    // warm cache
     try {
       const [ports, ops, cargos] = await Promise.all([
         fetchAllRows(client, "dim_ports"),
         fetchAllRows(client, "dim_operators"),
         fetchAllRows(client, "dim_cargo")
       ]);
-      ports.forEach((p) => {
-        cache.ports[p.port_name] = p.port_id;
-      });
-      ops.forEach((o) => {
-        cache.operators[o.raw_name] = o.operator_id;
-      });
-      cargos.forEach((c) => {
-        cache.cargo[c.cargo_name] = c.cargo_id;
-      });
+      ports.forEach((p) => { cache.ports[p.port_name] = p.port_id; });
+      ops.forEach((o) => { cache.operators[o.raw_name] = o.operator_id; });
+      cargos.forEach((c) => { cache.cargo[c.cargo_name] = c.cargo_id; });
     } catch (_) {}
 
+    const activeItems = (parsedItems || []).filter((item) => item && !item.skipped);
     const summary = [];
-    for (const item of parsedItems || []) {
-      if (!item || item.skipped) continue;
+
+    for (let idx = 0; idx < activeItems.length; idx++) {
+      const item = activeItems[idx];
       const res = item.result || item;
       const ft = res.fileType || "";
+      if (typeof onProgress === "function") {
+        onProgress(`[${idx + 1}/${activeItems.length}] Запис ${item.fileName} (${ft})…`);
+      }
+
       try {
         if (ft === "23-м" && res.records?.length) {
           const r = await save23M(client, cache, res.records);
-          summary.push({ file: item.fileName, type: ft, ...r });
+          const entry = { file: item.fileName, type: ft, ...r };
+          summary.push(entry);
+          if (typeof onProgress === "function") onProgress(`  ✓ ${item.fileName}: ${r.inserted} рядків`, "ok");
         } else if (ft === "25-вод") {
           const r = await save25Vod(client, cache, res.vessels || [], res.notes || []);
-          summary.push({ file: item.fileName, type: ft, ...r });
+          const entry = { file: item.fileName, type: ft, ...r };
+          summary.push(entry);
+          if (typeof onProgress === "function") onProgress(`  ✓ ${item.fileName}: суден=${r.vessels}, приміток=${r.notes}`, "ok");
         } else if (ft === "коридори") {
           const obj = res.corridors || res;
           const r = await saveCorridors(client, obj);
-          summary.push({ file: item.fileName, type: ft, ...r });
+          const entry = { file: item.fileName, type: ft, ...r };
+          summary.push(entry);
+          if (typeof onProgress === "function") onProgress(`  ✓ ${item.fileName}: вантажі=${r.cargo}, судна=${r.vessels}, інциденти=${r.attacks}`, "ok");
+        } else if (ft === "форми-12-13" || ft === "форма-12" || ft === "форма-13") {
+          const shipCnt = await saveForm12(client, res.records || [], item.fileName);
+          const berthCnt = await saveForm13(client, res.form13Records || [], item.fileName);
+          const entry = { file: item.fileName, type: ft, shipCalls: shipCnt, berths: berthCnt };
+          summary.push(entry);
+          if (typeof onProgress === "function") onProgress(`  ✓ ${item.fileName}: суднозаходів=${shipCnt}, причалів=${berthCnt}`, "ok");
         } else {
-          summary.push({
-            file: item.fileName,
-            type: ft,
-            skipped: true,
-            reason: "Тип файлу не має повного запису в БД (форми 12/13 — лише сесія)"
-          });
+          summary.push({ file: item.fileName, type: ft, skipped: true, reason: "Невідомий тип файлу" });
         }
       } catch (err) {
-        summary.push({
-          file: item.fileName,
-          type: ft,
-          error: err?.message || String(err)
-        });
+        const msg = err?.message || String(err);
+        summary.push({ file: item.fileName, type: ft, error: msg });
+        if (typeof onProgress === "function") onProgress(`  ✗ ${item.fileName}: ${msg}`, "err");
         throw err;
       }
     }
+
+    // Автооновлення MV-кешу після завантаження
+    try {
+      if (typeof onProgress === "function") onProgress("Оновлення кешу Materialized Views…");
+      await client.rpc("refresh_dataport_cache", { p_force: false });
+      if (typeof onProgress === "function") onProgress("  ✓ Кеш MV оновлено.", "ok");
+    } catch (e) {
+      if (typeof onProgress === "function") {
+        onProgress(`  ! Попередження MV-кешу: ${e?.message || e}`, "warn");
+      }
+    }
+
     return summary;
   }
 
