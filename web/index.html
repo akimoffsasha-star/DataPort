@@ -52,7 +52,7 @@
           <i class="bi bi-anchor fs-5 text-warning"></i>
           <span>МІНІСТЕРСТВО З ВІДНОВЛЕННЯ, ІНФРАСТРУКТУРИ ТА ТРАНСПОРТУ УКРАЇНИ</span>
         </div>
-        <span class="badge rounded-pill bg-white bg-opacity-15 text-white border border-white border-opacity-25 px-3 py-1">ДМВВТ · DataPort</span>
+        <span class="badge rounded-pill badge-ministry px-3 py-1">ДМВВТ · DataPort</span>
       </div>
     </nav>
 
@@ -107,7 +107,7 @@
             <i class="bi bi-anchor fs-4 text-warning flex-shrink-0"></i>
             <span>АНАЛІТИКА МОРСЬКИХ ПОРТІВ ТА ВОДНИХ ШЛЯХІВ</span>
           </div>
-          <span class="badge rounded-pill bg-white bg-opacity-15 text-white border border-white border-opacity-25 d-none d-xl-inline-block px-3 py-1">Мінвідновлення · ДМВВТ</span>
+          <span class="badge rounded-pill badge-ministry d-none d-xl-inline-block px-3 py-1">Мінвідновлення · ДМВВТ</span>
         </div>
 
         <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
@@ -161,7 +161,7 @@
 
       <div id="globalNotice" class="alert alert-info no-print mb-3" style="display:none;"></div>
 
-      <!-- Вкладки + пошук (без Інструкції) -->
+      <!-- Вкладки + пошук -->
       <div class="tabs-bar-wrap d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 no-print">
         <ul class="nav nav-tabs flex-nowrap overflow-auto flex-grow-1 mb-0" id="mainTabs">
           <li class="nav-item"><button type="button" class="nav-link nav-btn active" data-page="dashboard"><i class="bi bi-bar-chart-line me-1"></i>Аналітика</button></li>
@@ -232,44 +232,50 @@
           </div></div></div>
         </div>
 
-        <!-- Рядок 1: Порти + Оперативні плитки -->
+        <!-- Рядок 1: Порти (за замовч. Горизонт.) + Оперативний зріз по всіх портах -->
         <div class="row g-3 mb-3">
           <div class="col-lg-7">
             <div class="card h-100"><div class="card-body d-flex flex-column">
               <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
                 <div><h6 class="fw-bold mb-0">Вантажообіг по портах, тис. т</h6><small class="text-muted">Клік по елементу фільтрує дашборд</small></div>
                 <div class="psm-chart-switcher" data-chart-group="ports">
-                  <button type="button" class="psm-chart-switcher__btn is-active" data-chart-type="ports:bar">Стовпці</button>
-                  <button type="button" class="psm-chart-switcher__btn" data-chart-type="ports:hbar">Горизонт.</button>
+                  <button type="button" class="psm-chart-switcher__btn" data-chart-type="ports:bar">Стовпці</button>
+                  <button type="button" class="psm-chart-switcher__btn is-active" data-chart-type="ports:hbar">Горизонт.</button>
                   <button type="button" class="psm-chart-switcher__btn" data-chart-type="ports:doughnut">Кільце</button>
                   <button type="button" class="psm-chart-switcher__btn" data-chart-type="ports:line">Лінія</button>
                   <button type="button" class="psm-chart-switcher__btn" data-chart-type="ports:polarArea">Полярна</button>
                 </div>
               </div>
-              <div class="chart-frame flex-grow-1" style="min-height:270px;position:relative;"><canvas id="chartPortsBar"></canvas></div>
+              <div class="chart-frame flex-grow-1" style="min-height:290px;position:relative;"><canvas id="chartPortsBar"></canvas></div>
             </div></div>
           </div>
 
           <div class="col-lg-5">
             <div class="card h-100"><div class="card-body d-flex flex-column">
-              <div class="d-flex justify-content-between align-items-center mb-2">
-                <div><h6 class="fw-bold mb-0">Оперативний зріз по портах</h6><small class="text-muted">Натисніть плитку для фокусу по порту</small></div>
-                <span class="badge bg-light text-dark border">Топ-4</span>
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div><h6 class="fw-bold mb-0">Оперативний зріз по портах</h6><small class="text-muted">Оберіть зі списку або натисніть плитку</small></div>
+                <div class="d-flex align-items-center gap-1">
+                  <select id="horizonPortQuickSelect" class="form-select form-select-sm" style="width:auto;max-width:155px;" aria-label="Швидкий вибір порту"></select>
+                  <div class="psm-chart-switcher">
+                    <button type="button" class="psm-chart-switcher__btn is-active" data-horizon-mode="all">Усі</button>
+                    <button type="button" class="psm-chart-switcher__btn" data-horizon-mode="top4">Топ-4</button>
+                  </div>
+                </div>
               </div>
               <div id="portHorizonGrid" class="horizon-grid flex-grow-1"></div>
             </div></div>
           </div>
         </div>
 
-        <!-- Рядок 2: Топ-8 вантажів + Динаміка по періодах (без Внутрішніх перевезень) -->
+        <!-- Рядок 2: Топ-8 вантажів (Стовпці) + Динаміка (YoY Лінія) -->
         <div class="row g-3 mb-3">
           <div class="col-lg-6">
             <div class="card h-100"><div class="card-body d-flex flex-column">
               <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
                 <div><h6 class="fw-bold mb-0">Топ-8 номенклатур вантажів</h6><small class="text-muted">Клікніть для фільтрації за вантажем</small></div>
                 <div class="psm-chart-switcher" data-chart-group="cargo">
-                  <button type="button" class="psm-chart-switcher__btn is-active" data-chart-type="cargo:hbar">Горизонт.</button>
-                  <button type="button" class="psm-chart-switcher__btn" data-chart-type="cargo:bar">Стовпці</button>
+                  <button type="button" class="psm-chart-switcher__btn" data-chart-type="cargo:hbar">Горизонт.</button>
+                  <button type="button" class="psm-chart-switcher__btn is-active" data-chart-type="cargo:bar">Стовпці</button>
                   <button type="button" class="psm-chart-switcher__btn" data-chart-type="cargo:doughnut">Кільце</button>
                   <button type="button" class="psm-chart-switcher__btn" data-chart-type="cargo:pie">Пиріг</button>
                   <button type="button" class="psm-chart-switcher__btn" data-chart-type="cargo:polarArea">Полярна</button>
@@ -284,10 +290,10 @@
               <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
                 <div><h6 class="fw-bold mb-0">Динаміка вантажообігу по періодах</h6><small class="text-muted">Порівняння з минулим роком</small></div>
                 <div class="psm-chart-switcher" data-chart-group="trend">
-                  <button type="button" class="psm-chart-switcher__btn is-active" data-chart-type="trend:area">Область</button>
+                  <button type="button" class="psm-chart-switcher__btn" data-chart-type="trend:area">Область</button>
                   <button type="button" class="psm-chart-switcher__btn" data-chart-type="trend:line">Лінія</button>
                   <button type="button" class="psm-chart-switcher__btn" data-chart-type="trend:bar">Стовпці</button>
-                  <button type="button" class="psm-chart-switcher__btn" data-chart-type="trend:yoy_area">YoY Лінія</button>
+                  <button type="button" class="psm-chart-switcher__btn is-active" data-chart-type="trend:yoy_area">YoY Лінія</button>
                   <button type="button" class="psm-chart-switcher__btn" data-chart-type="trend:yoy_bar">YoY Стовпці</button>
                 </div>
               </div>
@@ -296,15 +302,15 @@
           </div>
         </div>
 
-        <!-- Рядок 3: Структура за напрямками + Кластери YoY -->
+        <!-- Рядок 3: Напрямки (Горизонт.) + Кластери (Горизонт. YoY) -->
         <div class="row g-3 mb-3">
           <div class="col-lg-6">
             <div class="card h-100"><div class="card-body d-flex flex-column">
               <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
                 <div><h6 class="fw-bold mb-0">Структура за напрямками перевезень</h6><small class="text-muted">Експорт / Імпорт / Транзит / Внутрішнє, тис. т</small></div>
                 <div class="psm-chart-switcher" data-chart-group="directions">
-                  <button type="button" class="psm-chart-switcher__btn is-active" data-chart-type="directions:bar">Стовпці</button>
-                  <button type="button" class="psm-chart-switcher__btn" data-chart-type="directions:hbar">Горизонт.</button>
+                  <button type="button" class="psm-chart-switcher__btn" data-chart-type="directions:bar">Стовпці</button>
+                  <button type="button" class="psm-chart-switcher__btn is-active" data-chart-type="directions:hbar">Горизонт.</button>
                   <button type="button" class="psm-chart-switcher__btn" data-chart-type="directions:doughnut">Кільце</button>
                   <button type="button" class="psm-chart-switcher__btn" data-chart-type="directions:pie">Пиріг</button>
                 </div>
@@ -318,8 +324,8 @@
               <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
                 <div><h6 class="fw-bold mb-0">Кластери: Велика Одеса vs Дунайський кластер</h6><small class="text-muted">Поточний рік у порівнянні з минулим роком, тис. т</small></div>
                 <div class="psm-chart-switcher" data-chart-group="clusters">
-                  <button type="button" class="psm-chart-switcher__btn is-active" data-chart-type="clusters:bar_yoy">Стовпці YoY</button>
-                  <button type="button" class="psm-chart-switcher__btn" data-chart-type="clusters:hbar_yoy">Горизонт. YoY</button>
+                  <button type="button" class="psm-chart-switcher__btn" data-chart-type="clusters:bar_yoy">Стовпці YoY</button>
+                  <button type="button" class="psm-chart-switcher__btn is-active" data-chart-type="clusters:hbar_yoy">Горизонт. YoY</button>
                   <button type="button" class="psm-chart-switcher__btn" data-chart-type="clusters:stacked">Стекові</button>
                   <button type="button" class="psm-chart-switcher__btn" data-chart-type="clusters:doughnut">Кільце</button>
                 </div>
@@ -329,24 +335,35 @@
           </div>
         </div>
 
-        <!-- Рейтинг операторів із пагінацією -->
+        <!-- Рейтинг операторів із фільтрами та пагінацією -->
         <div class="card"><div class="card-body">
-          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
             <div><h6 class="fw-bold mb-0">Рейтинг портових операторів</h6><small class="text-muted">Клік по рядку відкриває деталізацію по вантажах та напрямках</small></div>
             <div class="d-flex gap-2">
               <button id="exportDashOpsWordBtn" type="button" class="btn btn-sm btn-outline-primary"><i class="bi bi-file-earmark-word me-1"></i>Word</button>
               <button id="exportDashOpsXlsxBtn" type="button" class="btn btn-sm btn-outline-success"><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
             </div>
           </div>
+
+          <div class="table-filter-bar no-print">
+            <input id="opsSearchInput" type="search" class="form-control form-control-sm" style="max-width:220px;" placeholder="Пошук оператора..." />
+            <select id="opsPortFilter" class="form-select form-select-sm" style="width:auto;"></select>
+            <select id="opsYoyFilter" class="form-select form-select-sm" style="width:auto;">
+              <option value="">Динаміка YoY: Усі</option>
+              <option value="pos">Зростання (YoY ≥ 0%)</option>
+              <option value="neg">Зниження (YoY &lt; 0%)</option>
+            </select>
+          </div>
+
           <div class="table-wrap">
-            <table id="dashOperatorsTable" class="table table-hover table-sm align-middle mb-0">
+            <table id="dashOperatorsTable" class="table table-striped table-hover table-sm align-middle mb-0">
               <thead><tr>
-                <th class="sortable" data-sort="operator_name">Оператор</th>
-                <th class="sortable" data-sort="port_name">Порт</th>
-                <th class="sortable text-end" data-sort="volume">Обсяг, тис. т</th>
-                <th class="sortable text-end" data-sort="prev_year">Минулий рік</th>
-                <th class="sortable text-end" data-sort="yoy_pct">YoY, %</th>
-                <th class="sortable text-end" data-sort="share">Частка ринку</th>
+                <th class="sortable" data-sort="operator_name">Оператор <span class="sort-ind">↕</span></th>
+                <th class="sortable" data-sort="port_name">Порт <span class="sort-ind">↕</span></th>
+                <th class="sortable text-end" data-sort="volume">Обсяг, тис. т <span class="sort-ind">↕</span></th>
+                <th class="sortable text-end" data-sort="prev_year">Минулий рік <span class="sort-ind">↕</span></th>
+                <th class="sortable text-end" data-sort="yoy_pct">YoY, % <span class="sort-ind">↕</span></th>
+                <th class="sortable text-end" data-sort="share">Частка ринку <span class="sort-ind">↕</span></th>
               </tr></thead>
               <tbody id="dashOperatorsBody"></tbody>
               <tfoot id="dashOperatorsFoot"></tfoot>
@@ -356,7 +373,7 @@
         </div></div>
       </section>
 
-      <!-- ==================== PAGE: MATRIX (OLAP ПІДНЯТО НАД БЛОКАМИ 1, 2, 3) ==================== -->
+      <!-- ==================== PAGE: MATRIX ==================== -->
       <section id="page-matrix" class="page">
         <div class="card mb-3 no-print"><div class="card-body py-3">
           <div class="row g-2 mb-2">
@@ -382,12 +399,13 @@
           </div>
         </div></div>
 
-        <!-- OLAP-КОНСТРУКТОР (ПІДНЯТО ВИЩЕ БЛОКУ 1) -->
+        <!-- OLAP-КОНСТРУКТОР -->
         <div class="card mb-3"><div class="card-body">
           <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-            <div><h6 class="fw-bold mb-0">Конструктор зведеної OLAP-матриці</h6><small class="text-muted">Динамічна перехресна таблиця за обраними вимірами</small></div>
+            <div><h6 class="fw-bold mb-0">Конструктор зведеної OLAP-матриці</h6><small class="text-muted">Динамічна перехресна таблиця</small></div>
+            <input id="olapSearchInput" type="search" class="form-control form-control-sm no-print" style="max-width:220px;" placeholder="Пошук по рядках матриці..." />
           </div>
-          <div class="table-wrap"><table id="matrixTable" class="table table-hover table-sm align-middle mb-0"><thead id="matrixThead"></thead><tbody id="matrixTbody"></tbody><tfoot id="matrixTfoot"></tfoot></table></div>
+          <div class="table-wrap"><table id="matrixTable" class="table table-striped table-hover table-sm align-middle mb-0"><thead id="matrixThead"></thead><tbody id="matrixTbody"></tbody><tfoot id="matrixTfoot"></tfoot></table></div>
           <div id="matrixOlapPager" class="pager-bar"></div>
         </div></div>
 
@@ -395,21 +413,17 @@
         <div class="card mb-3"><div class="card-body">
           <h6 class="fw-bold mb-0"><span class="badge bg-primary me-2">1</span>Вантажі за напрямками перевезень</h6>
           <small class="text-muted d-block mb-2">Всього, експорт, імпорт та внутрішнє сполучення по портах</small>
-          <div class="table-wrap"><table id="matCargoDirectionsTable" class="table table-hover table-sm align-middle mb-0">
+          <div class="table-wrap"><table id="matCargoDirectionsTable" class="table table-striped table-hover table-sm align-middle mb-0">
             <thead><tr><th>Порт</th><th class="text-end">Всього</th><th class="text-end">Експорт</th><th class="text-end">Імпорт</th><th class="text-end">Внутрішнє сполучення</th><th class="text-end">Транзит</th></tr></thead>
             <tbody id="matCargoDirectionsBody"></tbody><tfoot id="matCargoDirectionsFoot"></tfoot>
           </table></div>
         </div></div>
 
-        <!-- БЛОК 2: Кількість оброблених суден, номенклатура, причали, портові оператори -->
+        <!-- БЛОК 2: Оброблені судна, номенклатури, причали, оператори -->
         <div class="card mb-3"><div class="card-body">
-          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-            <div>
-              <h6 class="fw-bold mb-0"><span class="badge bg-info text-dark me-2">2</span>Кількість оброблених суден, номенклатура, причали та портові оператори</h6>
-              <small class="text-muted" id="matOpsPeriodHint">Зведений реєстр ресурсів портів</small>
-            </div>
-          </div>
-          <div class="table-wrap"><table id="matOpsSummaryTable" class="table table-hover table-sm align-middle mb-0">
+          <h6 class="fw-bold mb-0"><span class="badge bg-info text-dark me-2">2</span>Кількість оброблених суден, номенклатура, причали та портові оператори</h6>
+          <small class="text-muted d-block mb-2" id="matOpsPeriodHint">Зведений реєстр ресурсів портів</small>
+          <div class="table-wrap"><table id="matOpsSummaryTable" class="table table-striped table-hover table-sm align-middle mb-0">
             <thead><tr><th>Порт</th><th class="text-end">Оброблено суден</th><th>Номенклатура вантажів</th><th>Причали</th><th>Портові оператори</th></tr></thead>
             <tbody id="matOpsSummaryBody"></tbody><tfoot id="matOpsSummaryFoot"></tfoot>
           </table></div>
@@ -422,63 +436,102 @@
               <h6 class="fw-bold mb-0"><span class="badge bg-success me-2">3</span>Судна (ІМО №, назва судна, прапор, дедвейт)</h6>
               <small class="text-muted" id="matVesselsPeriodHint">Реєстр суднозаходів за Формою 12</small>
             </div>
-            <div class="d-flex flex-wrap gap-2">
-              <select id="matVesselsPeriodFilter" class="form-select form-select-sm" style="width:auto;"></select>
-              <select id="matVesselsPortFilter" class="form-select form-select-sm" style="width:auto;"></select>
-              <input id="matVesselsSearch" type="search" class="form-control form-control-sm" style="min-width:190px;" placeholder="Пошук ІМО / судна / прапора..." />
-            </div>
           </div>
-          <div class="table-wrap"><table id="matVesselsTable" class="table table-hover table-sm align-middle mb-0">
-            <thead><tr><th>ІМО № судна</th><th>Назва судна</th><th>Прапор</th><th class="text-end">Дедвейт (DWT), т</th><th>Порт</th><th>Вантаж</th><th>Дата</th></tr></thead>
+          <div class="table-filter-bar no-print">
+            <select id="matVesselsPeriodFilter" class="form-select form-select-sm" style="width:auto;"></select>
+            <select id="matVesselsPortFilter" class="form-select form-select-sm" style="width:auto;"></select>
+            <select id="matVesselsFlagFilter" class="form-select form-select-sm" style="width:auto;"></select>
+            <input id="matVesselsSearch" type="search" class="form-control form-control-sm" style="max-width:230px;" placeholder="Пошук ІМО / судна / вантажу..." />
+          </div>
+          <div class="table-wrap"><table id="matVesselsTable" class="table table-striped table-hover table-sm align-middle mb-0">
+            <thead><tr>
+              <th class="sortable" data-mat-vsort="imo">ІМО № судна <span class="sort-ind">↕</span></th>
+              <th class="sortable" data-mat-vsort="ship_name">Назва судна <span class="sort-ind">↕</span></th>
+              <th class="sortable" data-mat-vsort="flag">Прапор <span class="sort-ind">↕</span></th>
+              <th class="sortable text-end" data-mat-vsort="dwt">Дедвейт (DWT), т <span class="sort-ind">↕</span></th>
+              <th class="sortable" data-mat-vsort="port_name">Порт <span class="sort-ind">↕</span></th>
+              <th class="sortable" data-mat-vsort="cargo_name">Вантаж <span class="sort-ind">↕</span></th>
+              <th class="sortable" data-mat-vsort="arrival_ts">Дата <span class="sort-ind">↕</span></th>
+            </tr></thead>
             <tbody id="matVesselsBody"></tbody>
           </table></div>
           <div id="matVesselsPager" class="pager-bar"></div>
         </div></div>
       </section>
 
-      <!-- ==================== PAGE: BERTHS (ГАРМОНІЗОВАНІ ТАБЛИЦІ ФОРМ 12 І 13 З ПАГІНАЦІЄЮ) ==================== -->
+      <!-- ==================== PAGE: BERTHS (ФОРМА 12 ЛІВОРУЧ, ФОРМА 13 ПРАВОРУЧ) ==================== -->
       <section id="page-berths" class="page">
         <div class="card mb-3 no-print"><div class="card-body py-3">
           <div class="row g-2">
-            <div class="col-md-4"><label for="berthPeriod" class="form-label small text-muted fw-semibold mb-1">Період (Форми 12/13)</label><select id="berthPeriod" class="form-select form-select-sm"></select></div>
-            <div class="col-md-4"><label for="berthPort" class="form-label small text-muted fw-semibold mb-1">Порт</label><select id="berthPort" class="form-select form-select-sm"></select></div>
-            <div class="col-md-4"><label for="berthCargo" class="form-label small text-muted fw-semibold mb-1">Пошук (вантаж / судно / причал / оператор)</label><input id="berthCargo" type="search" class="form-control form-control-sm" placeholder="Наприклад: Хлібні, ГТС,VENTURE..." /></div>
+            <div class="col-md-4"><label for="berthPeriod" class="form-label small text-muted fw-semibold mb-1">Період (Форми 12 і 13)</label><select id="berthPeriod" class="form-select form-select-sm"></select></div>
+            <div class="col-md-4"><label for="berthPort" class="form-label small text-muted fw-semibold mb-1">Загальний фільтр по порту</label><select id="berthPort" class="form-select form-select-sm"></select></div>
+            <div class="col-md-4"><label for="berthCargo" class="form-label small text-muted fw-semibold mb-1">Швидкий пошук по обох формах</label><input id="berthCargo" type="search" class="form-control form-control-sm" placeholder="Назва судна, ІМО, причал, оператор, вантаж..." /></div>
           </div>
         </div></div>
 
         <div class="row g-3 mb-3">
+          <div class="col-6 col-lg-3"><div class="card kpi-card h-100 border-top border-3 border-success"><div class="card-body p-3"><div class="text-muted mb-1">Суднозаходи (Форма 12)</div><h2 id="berthKpiCalls" class="fw-bold mb-0 tabular-nums">0</h2></div></div></div>
           <div class="col-6 col-lg-3"><div class="card kpi-card h-100 border-top border-3 border-primary"><div class="card-body p-3"><div class="text-muted mb-1">Перевалка на причалах, тис. т</div><h2 id="berthKpiTonnage" class="fw-bold mb-0 tabular-nums">0.00</h2></div></div></div>
           <div class="col-6 col-lg-3"><div class="card kpi-card h-100 border-top border-3 border-info"><div class="card-body p-3"><div class="text-muted mb-1">Активні причали</div><h2 id="berthKpiCount" class="fw-bold mb-0 tabular-nums">0</h2></div></div></div>
-          <div class="col-6 col-lg-3"><div class="card kpi-card h-100 border-top border-3 border-success"><div class="card-body p-3"><div class="text-muted mb-1">Суднозаходи (Форма 12)</div><h2 id="berthKpiCalls" class="fw-bold mb-0 tabular-nums">0</h2></div></div></div>
           <div class="col-6 col-lg-3"><div class="card kpi-card h-100 border-top border-3 border-warning"><div class="card-body p-3"><div class="text-muted mb-1">Сер. навантаження на причал</div><h2 id="berthKpiAvgPerBerth" class="fw-bold mb-0 tabular-nums">0.00 тис. т</h2></div></div></div>
         </div>
 
         <div class="row g-3">
-          <div class="col-xl-6">
-            <div class="card h-100"><div class="card-body d-flex flex-column">
-              <div class="d-flex justify-content-between align-items-center mb-2">
-                <h6 class="fw-bold mb-0">Вантажообіг за причалами (Форма 13)</h6>
-                <button id="exportBerthsXlsxBtn" type="button" class="btn btn-sm btn-outline-success"><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
-              </div>
-              <div class="table-wrap flex-grow-1"><table class="table table-hover table-sm align-middle mb-0">
-                <thead><tr><th>Період</th><th>Порт</th><th>Причал</th><th>Оператор</th><th>Вантаж</th><th class="text-end">Обсяг, тис. т</th></tr></thead>
-                <tbody id="berthTableBody"></tbody>
-              </table></div>
-              <div id="berthsPager" class="pager-bar"></div>
-            </div></div>
-          </div>
-
+          <!-- ФОРМА 12 (ЛІВОРУЧ) -->
           <div class="col-xl-6">
             <div class="card h-100"><div class="card-body d-flex flex-column">
               <div class="d-flex justify-content-between align-items-center mb-2">
                 <h6 class="fw-bold mb-0">Реєстр суднозаходів (Форма 12)</h6>
                 <button id="exportCallsXlsxBtn" type="button" class="btn btn-sm btn-outline-success"><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
               </div>
-              <div class="table-wrap flex-grow-1"><table class="table table-hover table-sm align-middle mb-0">
-                <thead><tr><th>Дата</th><th>Порт</th><th>ІМО</th><th>Судно</th><th>Прапор</th><th class="text-end">DWT, т</th><th>Вантаж</th><th class="text-end">Тис. т</th></tr></thead>
+              <div class="table-filter-bar no-print">
+                <select id="callsPortFilter" class="form-select form-select-sm" style="width:auto;"></select>
+                <select id="callsFlagFilter" class="form-select form-select-sm" style="width:auto;"></select>
+                <select id="callsCargoFilter" class="form-select form-select-sm" style="width:auto;"></select>
+                <input id="callsSearchInput" type="search" class="form-control form-control-sm" style="min-width:130px;flex:1;" placeholder="Судно / ІМО..." />
+              </div>
+              <div class="table-wrap flex-grow-1"><table id="shipCallsTable" class="table table-striped table-hover table-sm align-middle mb-0">
+                <thead><tr>
+                  <th class="sortable" data-call-sort="arrival_ts">Дата <span class="sort-ind">↕</span></th>
+                  <th class="sortable" data-call-sort="port_name">Порт <span class="sort-ind">↕</span></th>
+                  <th class="sortable" data-call-sort="imo">ІМО <span class="sort-ind">↕</span></th>
+                  <th class="sortable" data-call-sort="ship_name">Судно <span class="sort-ind">↕</span></th>
+                  <th class="sortable" data-call-sort="flag">Прапор <span class="sort-ind">↕</span></th>
+                  <th class="sortable text-end" data-call-sort="dwt">DWT, т <span class="sort-ind">↕</span></th>
+                  <th class="sortable" data-call-sort="cargo_name">Вантаж <span class="sort-ind">↕</span></th>
+                  <th class="sortable text-end" data-call-sort="tonnage">Тис. т <span class="sort-ind">↕</span></th>
+                </tr></thead>
                 <tbody id="shipCallsTableBody"></tbody>
               </table></div>
               <div id="callsPager" class="pager-bar"></div>
+            </div></div>
+          </div>
+
+          <!-- ФОРМА 13 (ПРАВОРУЧ) -->
+          <div class="col-xl-6">
+            <div class="card h-100"><div class="card-body d-flex flex-column">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0">Вантажообіг за причалами (Форма 13)</h6>
+                <button id="exportBerthsXlsxBtn" type="button" class="btn btn-sm btn-outline-success"><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
+              </div>
+              <div class="table-filter-bar no-print">
+                <select id="berthsPortFilter" class="form-select form-select-sm" style="width:auto;"></select>
+                <select id="berthsBerthFilter" class="form-select form-select-sm" style="width:auto;"></select>
+                <select id="berthsOpFilter" class="form-select form-select-sm" style="width:auto;"></select>
+                <select id="berthsCargoFilter" class="form-select form-select-sm" style="width:auto;"></select>
+              </div>
+              <div class="table-wrap flex-grow-1"><table id="berthCargoTable" class="table table-striped table-hover table-sm align-middle mb-0">
+                <thead><tr>
+                  <th class="sortable" data-berth-sort="period">Період <span class="sort-ind">↕</span></th>
+                  <th class="sortable" data-berth-sort="port_name">Порт <span class="sort-ind">↕</span></th>
+                  <th class="sortable" data-berth-sort="berth_name">Причал <span class="sort-ind">↕</span></th>
+                  <th class="sortable" data-berth-sort="operator_name">Оператор <span class="sort-ind">↕</span></th>
+                  <th class="sortable" data-berth-sort="cargo_name">Вантаж <span class="sort-ind">↕</span></th>
+                  <th class="sortable text-end" data-berth-sort="volume">Обсяг, тис. т <span class="sort-ind">↕</span></th>
+                </tr></thead>
+                <tbody id="berthTableBody"></tbody>
+              </table></div>
+              <div id="berthsPager" class="pager-bar"></div>
             </div></div>
           </div>
         </div>
@@ -500,8 +553,11 @@
         </div>
 
         <div class="card"><div class="card-body">
-          <h6 class="fw-bold mb-2">Журнал подій та інцидентів безпеки</h6>
-          <div class="table-wrap"><table class="table table-hover table-sm align-middle mb-0"><thead><tr><th>Дата</th><th class="text-end">Об'єкти (всього)</th><th class="text-end">Δ Об'єкти</th><th class="text-end">Судна (всього)</th><th class="text-end">Δ Судна</th><th class="text-end">Постраждалі</th><th class="text-end">Δ Постраждалі</th></tr></thead><tbody id="attacksTableBody"></tbody></table></div>
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <h6 class="fw-bold mb-0">Журнал подій та інцидентів безпеки</h6>
+            <select id="attacksYearFilter" class="form-select form-select-sm no-print" style="width:auto;"></select>
+          </div>
+          <div class="table-wrap"><table class="table table-striped table-hover table-sm align-middle mb-0"><thead><tr><th>Дата</th><th class="text-end">Об'єкти (всього)</th><th class="text-end">Δ Об'єкти</th><th class="text-end">Судна (всього)</th><th class="text-end">Δ Судна</th><th class="text-end">Постраждалі</th><th class="text-end">Δ Постраждалі</th></tr></thead><tbody id="attacksTableBody"></tbody></table></div>
           <div id="attacksPager" class="pager-bar"></div>
         </div></div>
       </section>
@@ -529,13 +585,16 @@
         </div>
 
         <div class="card"><div class="card-body">
-          <h6 class="fw-bold mb-2">Аналітична таблиця концентрації ринку</h6>
-          <div class="table-wrap"><table id="reportTable" class="table table-hover table-sm align-middle mb-0"><thead id="reportThead"></thead><tbody id="reportTbody"></tbody><tfoot id="reportTfoot"></tfoot></table></div>
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <h6 class="fw-bold mb-0">Аналітична таблиця концентрації ринку</h6>
+            <input id="repSearchInput" type="search" class="form-control form-control-sm no-print" style="max-width:220px;" placeholder="Пошук оператора..." />
+          </div>
+          <div class="table-wrap"><table id="reportTable" class="table table-striped table-hover table-sm align-middle mb-0"><thead id="reportThead"></thead><tbody id="reportTbody"></tbody><tfoot id="reportTfoot"></tfoot></table></div>
           <div id="reportPager" class="pager-bar"></div>
         </div></div>
       </section>
 
-      <!-- ==================== PAGE: IMPORT (ЗРУЧНИЙ ETL РОБОЧИЙ СТІЛ) ==================== -->
+      <!-- ==================== PAGE: IMPORT ==================== -->
       <section id="page-import" class="page">
         <div class="row g-3">
           <div class="col-lg-5">
@@ -544,33 +603,24 @@
                 <h6 class="fw-bold mb-1">Завантаження статистичних форм</h6>
                 <small class="text-muted">Підтримка: 23-м (з ПО), 25-вод (з ПО), Форми 12 і 13, Коридори. Файли «без ПО» та накопичувальні відсіюються автоматично.</small>
               </div>
-
               <label for="xlsxFileInput" id="importDropzone" class="import-dropzone">
                 <i class="bi bi-file-earmark-spreadsheet fs-1 text-primary d-block mb-2"></i>
                 <div class="fw-semibold">Перетягніть файли .xlsx сюди або натисніть для вибору</div>
                 <div class="small text-muted mt-1">Можна обрати одразу всю папку / кілька файлів за різні місяці</div>
                 <input id="xlsxFileInput" type="file" class="d-none" accept=".xlsx,.xls,.csv" multiple />
               </label>
-
               <div class="form-check">
                 <input id="includePrevYearChk" class="form-check-input" type="checkbox" checked />
                 <label class="form-check-label small fw-semibold" for="includePrevYearChk">Імпортувати також показники минулого року (для YoY)</label>
               </div>
-
               <div class="d-grid gap-2">
                 <button id="previewOnlyBtn" type="button" class="btn btn-sm btn-outline-secondary"><i class="bi bi-search me-1"></i>1. Перевірити файли (без запису)</button>
                 <button id="parseAndSaveBtn" type="button" class="btn btn-sm btn-primary fw-semibold"><i class="bi bi-cloud-upload me-1"></i>2. Записати перевірені файли в Supabase</button>
                 <button id="reloadFromDbBtn" type="button" class="btn btn-sm btn-outline-info"><i class="bi bi-arrow-clockwise me-1"></i>Оновити дані з бази</button>
               </div>
-
               <div>
-                <div class="d-flex justify-content-between small fw-semibold mb-1">
-                  <span id="importProgressText">Очікування файлів</span>
-                  <span id="importProgressPct">0%</span>
-                </div>
-                <div class="progress" style="height:8px;">
-                  <div id="importProgressBar" class="progress-bar progress-bar-striped" role="progressbar" style="width:0%"></div>
-                </div>
+                <div class="d-flex justify-content-between small fw-semibold mb-1"><span id="importProgressText">Очікування файлів</span><span id="importProgressPct">0%</span></div>
+                <div class="progress" style="height:8px;"><div id="importProgressBar" class="progress-bar progress-bar-striped" role="progressbar" style="width:0%"></div></div>
               </div>
             </div></div>
           </div>
@@ -583,24 +633,19 @@
                 <div class="col-3"><div class="p-2 rounded border text-center"><div class="small text-muted">Пропущено</div><div id="impStatSkip" class="fw-bold fs-5 text-warning tabular-nums">0</div></div></div>
                 <div class="col-3"><div class="p-2 rounded border text-center"><div class="small text-muted">Записів</div><div id="impStatRows" class="fw-bold fs-5 text-primary tabular-nums">0</div></div></div>
               </div>
-
               <div class="table-wrap" style="max-height:240px;">
                 <table class="table table-sm align-middle mb-0">
                   <thead><tr><th>Файл</th><th>Тип</th><th class="text-end">Записів</th><th>Статус</th></tr></thead>
                   <tbody id="importQueueBody"><tr><td colspan="4" class="empty-cell">Файли ще не обрано</td></tr></tbody>
                 </table>
               </div>
-
-              <div>
-                <div class="small fw-semibold mb-1">Журнал обробки</div>
-                <pre id="importLog" class="import-log mb-0">Очікування файлів для перевірки...</pre>
-              </div>
+              <div><div class="small fw-semibold mb-1">Журнал обробки</div><pre id="importLog" class="import-log mb-0">Очікування файлів для перевірки...</pre></div>
             </div></div>
           </div>
         </div>
       </section>
 
-      <!-- ==================== PAGE: DIRECTORIES + КАЛЕНДАР-ПЛАНУВАЛЬНИК ==================== -->
+      <!-- ==================== PAGE: DIRECTORIES ==================== -->
       <section id="page-directories" class="page">
         <div class="d-flex flex-wrap gap-2 mb-3 align-items-center justify-content-between">
           <div class="d-flex flex-wrap gap-2">
@@ -609,10 +654,13 @@
             <button type="button" class="btn btn-sm btn-outline-secondary subtab-btn" data-subtab="subtab-ops">Довідник операторів</button>
             <button type="button" class="btn btn-sm btn-outline-secondary subtab-btn" data-subtab="subtab-periods">Керування періодами</button>
           </div>
-          <input id="dirSearchInput" type="search" class="form-control form-control-sm" style="max-width:260px;" placeholder="Фільтр довідників (порт, оператор)..." />
+          <div class="d-flex flex-wrap gap-2">
+            <select id="dirPeriodFilter" class="form-select form-select-sm" style="width:auto;"></select>
+            <select id="dirPortFilter" class="form-select form-select-sm" style="width:auto;"></select>
+            <input id="dirSearchInput" type="search" class="form-control form-control-sm" style="max-width:220px;" placeholder="Пошук по довідниках..." />
+          </div>
         </div>
 
-        <!-- 1. Календар і планувальник звітів -->
         <div id="subtab-calendar" class="subtab-panel active">
           <div class="row g-3">
             <div class="col-lg-8">
@@ -625,9 +673,9 @@
                     <button id="calTodayBtn" type="button" class="btn btn-sm btn-outline-primary">Сьогодні</button>
                   </div>
                   <div class="d-flex flex-wrap gap-2 small">
-                    <span class="cal-ev cal-ev-done">Завантажені звіти / події</span>
-                    <span class="cal-ev cal-ev-plan">Заплановані завдання</span>
-                    <span class="cal-ev cal-ev-danger">Інциденти безпеки</span>
+                    <span class="cal-ev cal-ev-done">Звіти / Судна</span>
+                    <span class="cal-ev cal-ev-plan">План</span>
+                    <span class="cal-ev cal-ev-danger">Інциденти</span>
                   </div>
                 </div>
                 <div id="calGridContainer" class="cal-grid"></div>
@@ -636,23 +684,14 @@
 
             <div class="col-lg-4">
               <div class="card h-100"><div class="card-body d-flex flex-column gap-3">
-                <div>
-                  <h6 class="fw-bold mb-0">Планувальник на <span id="calSelectedDateLabel">—</span></h6>
-                  <small class="text-muted">Натисніть на день у календарі для перегляду або додавання події</small>
-                </div>
-
-                <form id="calAddTaskForm" class="d-flex flex-column gap-2 p-2 rounded border bg-body-tertiary">
+                <div><h6 class="fw-bold mb-0">Планувальник на <span id="calSelectedDateLabel">—</span></h6><small class="text-muted">Натисніть день у календарі для перегляду або додавання</small></div>
+                <form id="calAddTaskForm" class="d-flex flex-column gap-2 p-2 rounded border">
                   <input id="calTaskTitle" type="text" class="form-control form-control-sm" placeholder="Назва завдання (напр. Зведення форми 23-м)..." required />
                   <div class="d-flex gap-2">
-                    <select id="calTaskType" class="form-select form-select-sm">
-                      <option value="plan">План / Дедлайн</option>
-                      <option value="done">Виконано</option>
-                      <option value="warn">Контроль / Нарада</option>
-                    </select>
+                    <select id="calTaskType" class="form-select form-select-sm"><option value="plan">План / Дедлайн</option><option value="done">Виконано</option><option value="warn">Контроль / Нарада</option></select>
                     <button type="submit" class="btn btn-sm btn-primary text-nowrap"><i class="bi bi-plus-lg"></i> Додати</button>
                   </div>
                 </form>
-
                 <div id="calDayEventsList" class="d-flex flex-column gap-2 overflow-auto" style="max-height:360px;"></div>
               </div></div>
             </div>
@@ -661,19 +700,19 @@
 
         <div id="subtab-notes" class="subtab-panel card"><div class="card-body">
           <h6 class="fw-bold mb-2">Пояснення та заходи операторів (Форма 25-вод)</h6>
-          <div class="table-wrap"><table class="table table-hover table-sm mb-0"><thead><tr><th>Період</th><th>Порт</th><th>Оператор</th><th>Причини зміни</th><th>Вжиті заходи</th></tr></thead><tbody id="notesTableBody"></tbody></table></div>
+          <div class="table-wrap"><table class="table table-striped table-hover table-sm mb-0"><thead><tr><th>Період</th><th>Порт</th><th>Оператор</th><th>Причини зміни</th><th>Вжиті заходи</th></tr></thead><tbody id="notesTableBody"></tbody></table></div>
           <div id="notesPager" class="pager-bar"></div>
         </div></div>
 
         <div id="subtab-ops" class="subtab-panel card"><div class="card-body">
           <h6 class="fw-bold mb-2">Довідник портових операторів</h6>
-          <div class="table-wrap"><table class="table table-hover table-sm mb-0"><thead><tr><th>#</th><th>Вхідна назва</th><th>Канонічна назва</th><th>Порт</th><th>Форма власності</th></tr></thead><tbody id="operatorsDictBody"></tbody></table></div>
+          <div class="table-wrap"><table class="table table-striped table-hover table-sm mb-0"><thead><tr><th>#</th><th>Вхідна назва</th><th>Канонічна назва</th><th>Порт</th><th>Форма власності</th></tr></thead><tbody id="operatorsDictBody"></tbody></table></div>
           <div id="opsDictPager" class="pager-bar"></div>
         </div></div>
 
         <div id="subtab-periods" class="subtab-panel card"><div class="card-body">
           <h6 class="fw-bold mb-2">Звітні періоди в системі</h6>
-          <div class="table-wrap"><table class="table table-hover table-sm mb-0"><thead><tr><th>Період</th><th class="text-end">Записів 23-м</th><th class="text-end">Вантажообіг, тис. т</th><th class="text-end">Суднозаходи (Ф12)</th><th class="text-end">Причали (Ф13)</th></tr></thead><tbody id="periodsSummaryBody"></tbody></table></div>
+          <div class="table-wrap"><table class="table table-striped table-hover table-sm mb-0"><thead><tr><th>Період</th><th class="text-end">Записів 23-м</th><th class="text-end">Вантажообіг, тис. т</th><th class="text-end">Суднозаходи (Ф12)</th><th class="text-end">Причали (Ф13)</th></tr></thead><tbody id="periodsSummaryBody"></tbody></table></div>
         </div></div>
       </section>
     </div>
@@ -713,14 +752,12 @@
             <label for="wordReportTitle" class="form-label small fw-semibold mb-1">Заголовок документа</label>
             <input id="wordReportTitle" type="text" class="form-control form-control-sm" value="Аналітична довідка щодо вантажообігу та роботи морських портів України" />
           </div>
-
           <div class="d-flex flex-wrap gap-2 mb-3">
             <span class="small text-muted fw-semibold align-self-center me-1">Швидкі набори:</span>
             <button type="button" class="btn btn-sm btn-outline-primary" data-word-preset="brief">Короткий для керівництва</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-word-preset="full">Повний аналітичний</button>
             <button type="button" class="btn btn-sm btn-outline-info" data-word-preset="vessels">Судна та причали</button>
           </div>
-
           <div class="small fw-semibold mb-2">Оберіть розділи, які потрібно включити у звіт:</div>
           <div class="row g-2 mb-3">
             <div class="col-md-6"><label class="word-check-item"><input type="checkbox" class="form-check-input word-sec-chk" value="kpi" checked /> 1. Ключові показники (KPI та YoY)</label></div>
@@ -735,7 +772,6 @@
             <div class="col-md-6"><label class="word-check-item"><input type="checkbox" class="form-check-input word-sec-chk" value="notes" /> 10. Пояснення операторів (причини/заходи, 25-вод)</label></div>
             <div class="col-md-6"><label class="word-check-item"><input type="checkbox" class="form-check-input word-sec-chk" value="charts" checked /> 11. Вбудовані діаграми з поточного дашборду</label></div>
           </div>
-
           <div>
             <label for="wordAnalystNote" class="form-label small fw-semibold mb-1">Висновок / коментар фахівця ДМВВТ (необов'язково)</label>
             <textarea id="wordAnalystNote" class="form-control form-control-sm" rows="3" placeholder="Наприклад: Зафіксовано зростання перевалки через Дунайський кластер..."></textarea>
