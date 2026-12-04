@@ -48,16 +48,20 @@ jobs:
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
         run: |
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "::error::Не знайдено SUPABASE_URL / SUPABASE_ANON_KEY. Додайте їх у Settings → Secrets and variables → Actions (вкладка Variables або Secrets) з точно такими іменами"
+            echo "::error::Не знайдено SUPABASE_URL / SUPABASE_ANON_KEY. Додайте їх у Settings → Secrets and variables → Actions (Variables) — без них повний режим неможливий."
             exit 1
           fi
           node -e '
             const cfg = {
+              APP_NAME: "DataPort BI",
+              VERSION: "3.0",
               SUPABASE_URL: process.env.SUPABASE_URL,
               SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
-              ENABLE_DEMO_FALLBACK: false
+              ENABLE_DEMO_FALLBACK: false,
+              ALLOW_DEMO_FALLBACK: false
             };
             require("fs").writeFileSync("web/config.js", "window.APP_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n");
+            console.log("config.js generated for", process.env.SUPABASE_URL);
           '
 
       - name: Verify web build files
