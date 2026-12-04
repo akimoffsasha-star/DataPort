@@ -2,6 +2,8 @@
 (function () {
   "use strict";
 
+  const LOCAL_SESSION_KEY = "dataport_local_user";
+
   function getClientConfig() {
     const cfg = window.APP_CONFIG || {};
     return {
@@ -12,10 +14,16 @@
 
   function hasValidCredentials() {
     const { url, anonKey } = getClientConfig();
-    return Boolean(url && anonKey && /^https?:\/\//i.test(url));
+    return Boolean(
+      url &&
+      anonKey &&
+      /^https?:\/\//i.test(url) &&
+      !/YOUR_PROJECT|your-project|placeholder/i.test(url)
+    );
   }
 
   let sdkInstance = null;
+  let localUser = null;
 
   function ensureSdk() {
     if (!hasValidCredentials()) return null;
@@ -33,25 +41,67 @@
     return sdkInstance;
   }
 
+  function getUser() {
+    if (localUser) return localUser;
+    try {
+      const raw = sessionStorage.getItem(LOCAL_SESSION_KEY);
+      if (raw) {
+        localUser = JSON.parse(raw);
+        return localUser;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function hasSession() {
+    return Boolean(sessionStorage.getItem("dataport_session_active") === "1" || getUser());
+  }
+
   async function signIn(email, password) {
+    const cleanEmail = String(email || "").trim() || "analyst@miwt.gov.ua";
     const client = ensureSdk();
     if (!client) {
+      localUser = { email: cleanEmail, mode: "local" };
+      try {
+        sessionStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(localUser));
+      } catch (_) {}
       return {
-        user: { email: email || "analyst@miwt.gov.ua" },
+        user: localUser,
         error: null
       };
     }
-    const { data, error } = await client.auth.signInWithPassword({ email, password });
+
+    if (!cleanEmail || !password) {
+      return {
+        user: null,
+        error: new Error("Введіть електронну пошту та пароль доступу.")
+      };
+    }
+
+    const { data, error } = await client.auth.signInWithPassword({ email: cleanEmail, password });
+    if (error) {
+      return { user: null, error };
+    }
+    localUser = data?.user || { email: cleanEmail };
     return {
-      user: data?.user || null,
-      error: error || null
+      user: localUser,
+      error: null
     };
   }
 
   async function signOut() {
+    localUser = null;
+    try {
+      sessionStorage.removeItem(LOCAL_SESSION_KEY);
+      sessionStorage.removeItem("dataport_session_active");
+    } catch (_) {}
     const client = ensureSdk();
     if (!client) return { error: null };
-    return await client.auth.signOut();
+    try {
+      return await client.auth.signOut();
+    } catch (_) {
+      return { error: null };
+    }
   }
 
   async function fetchTableSafe(client, tableName) {
@@ -92,7 +142,10 @@
   }
 
   window.supabaseClient = {
+    isSupabaseConfigured: hasValidCredentials,
     hasValidCredentials,
+    hasSession,
+    getUser,
     signIn,
     signOut,
     fetchAllData
