@@ -694,7 +694,7 @@
     return parseWorkbook(wb, file.name, includePrevYear);
   }
 
-  function parseWorkbook(wb, fileName, includePrevYear) {
+function parseWorkbook(wb, fileName, includePrevYear) {
     const fileType = detectFileType(fileName, wb.SheetNames);
     const fnLower = String(fileName || "").toLowerCase();
 
@@ -703,6 +703,10 @@
       return {
         fileType,
         skipped: true,
+        records: [],
+        form13Records: [],
+        vessels: [],
+        notes: [],
         warnings: [`Файл «без ПО» пропущено («${fileName}»). Використовуйте версію «з ПО».`]
       };
     }
@@ -712,6 +716,10 @@
       return {
         fileType,
         skipped: true,
+        records: [],
+        form13Records: [],
+        vessels: [],
+        notes: [],
         warnings: [`Накопичувальний файл пропущено («${fileName}»). Завантажуйте помісячні файли.`]
       };
     }
