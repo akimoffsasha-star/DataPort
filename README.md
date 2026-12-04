@@ -3,6 +3,39 @@
 Вебзастосунок (HTML + Vanilla JS) на **GitHub Pages** з базою даних у **Supabase**. Без серверів і без Streamlit:
 Excel-файли розбираються прямо в браузері (SheetJS), графіки — Chart.js, експорт — `.xlsx` / `.pdf`.
 
+
+
+## Повний режим (обов’язково)
+
+Без налаштованого Supabase застосунок **не працює в демо**: потрібні Auth + RLS + schema.
+
+1. **Supabase → SQL Editor** → виконати `supabase/schema.sql` (ідемпотентно).
+2. **Authentication → Users** → створити користувача (email/пароль).
+3. Видати роль запису:
+   ```sql
+   update auth.users
+      set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'
+    where email = 'your@email.gov.ua';
+   ```
+   Після цього користувач має вийти й увійти знову.
+4. **Project Settings → API** → скопіювати `Project URL` і `anon public` key.
+5. **GitHub → Settings → Secrets and variables → Actions → Variables**:
+   - `SUPABASE_URL`
+   - `SUPABASE_ANON_KEY`
+6. **Settings → Pages → Source: GitHub Actions**, запушити в `main`.
+7. Увійти на сайті своїм email/паролем → **Імпорт** → обрати кілька `.xlsx` «з ПО» → **Обробити та зберегти в Supabase**.
+
+### Що пишеться в БД
+
+| Тип файлу | Таблиці |
+|-----------|---------|
+| 23-м (з ПО) | `dim_ports`, `dim_operators`, `dim_cargo`, `fact_cargo_turnover` (заміна за report_date+direction) |
+| 25-вод (помісячний, з ПО) | `fact_port_vessels`, `fact_operator_notes` |
+| Коридори | `fact_corridors_cargo`, `fact_corridors_vessels`, `fact_corridors_attacks` (повна заміна) |
+| Форми 12/13 | лише локальна сесія (суднозаходи/причали) — окремі fact-таблиці в schema поки не винесені |
+
+Накопичувальні файли («січень–жовтень») і «без ПО» парсер **свідомо відхиляє**.
+
 ```
 web/                    статичний сайт (його публікує GitHub Pages)
   index.html, styles.css, app.js
