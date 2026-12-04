@@ -30,20 +30,16 @@
     }
     if (typeof d.signIn !== "function") {
       d.signIn = async (email, password) => {
-        if (typeof sb.signIn === "function") {
-          const res = await sb.signIn(email, password);
-          if (res && res.error) throw res.error;
-          try {
-            sessionStorage.setItem("dataport_session_active", "1");
-            if (email) sessionStorage.setItem("dataport_user_email", email);
-          } catch (_) {}
-          return res;
+        if (typeof sb.signIn !== "function") {
+          throw new Error("Клієнт Supabase не завантажений.");
         }
+        const res = await sb.signIn(email, password);
+        if (res && res.error) throw res.error;
         try {
           sessionStorage.setItem("dataport_session_active", "1");
-          sessionStorage.setItem("dataport_user_email", email || "analyst@miwt.gov.ua");
+          if (email) sessionStorage.setItem("dataport_user_email", email);
         } catch (_) {}
-        return { user: { email: email || "analyst@miwt.gov.ua" } };
+        return res;
       };
     }
     if (typeof d.signOut !== "function") {
@@ -60,12 +56,14 @@
     if (typeof d.loadAllData !== "function") {
       d.loadAllData = async () => {
         let live = null;
+        let liveError = null;
         try {
           if (typeof sb.fetchAllData === "function") live = await sb.fetchAllData();
         } catch (e) {
-          console.warn("Supabase fetch failed, falling back to demo:", e);
+          liveError = e;
+          console.warn("Supabase fetch failed:", e);
         }
-        const hasLive = live && Array.isArray(live.cargo) && live.cargo.length > 0;
+        const hasLive = live && Array.isArray(live.cargo);
         if (hasLive) {
           return {
             source: "supabase",
@@ -74,11 +72,16 @@
             notes: live.notes || [],
             operators: live.operatorsDict || [],
             corridorsCargo: live.corridors || [],
-            corridorsVessels: [],
+            corridorsVessels: live.corridorsVessels || [],
             corridorsAttacks: live.attacks || [],
             shipCalls: live.shipCalls || [],
             cargoByBerth: live.berths || []
           };
+        }
+        // Fallback to embedded demo only if Supabase is not configured
+        const configured = typeof sb.hasValidCredentials === "function" && sb.hasValidCredentials();
+        if (configured) {
+          throw liveError || new Error("Не вдалося завантажити дані з Supabase. Перевірте схему БД і RLS.");
         }
         return {
           source: "demo",
@@ -184,10 +187,16 @@
 
     try {
       const configured = window.DataPortDB.isSupabaseConfigured();
-      if (configured && (!email || !password)) {
+      if (!email || !password) {
         throw new Error("Введіть електронну пошту та пароль доступу.");
       }
-      await window.DataPortDB.signIn(email || "analyst@miwt.gov.ua", password || "demo");
+      if (!configured) {
+        throw new Error(
+          "Supabase не налаштовано (SUPABASE_URL / SUPABASE_ANON_KEY). Додайте ключі у GitHub Variables і передеплойте, або у web/config.js."
+        );
+      }
+      const res = await window.DataPortDB.signIn(email, password);
+      if (res && res.error) throw res.error;
       sessionStorage.setItem("dataport_session_active", "1");
       await bootApp();
     } catch (err) {
@@ -195,11 +204,6 @@
       if (errBox) {
         errBox.textContent = err?.message || String(err) || "Помилка входу.";
         errBox.style.display = "block";
-      }
-      const cfg = window.APP_CONFIG || {};
-      if (cfg.ALLOW_DEMO_FALLBACK !== false && cfg.ENABLE_DEMO_FALLBACK !== false) {
-        sessionStorage.setItem("dataport_session_active", "1");
-        await bootApp();
       }
     }
   }
@@ -615,36 +619,321 @@
     badge.textContent = src;
   }
 
+  function periodFromDate(d) {
+    if (!d) return "";
+    const s = String(d);
+    if (/^\d{4}-\d{2}/.test(s)) return s.slice(0, 7);
+    return s;
+  }
+
+  function mapParsedToCargoView(result, fileName) {
+    const rows = [];
+    const records = result.records || [];
+    for (const r of records) {
+      // skip non-tonnage units for volume KPI (teu/шт remain available via teu field)
+      const unit = String(r.unit || "тис. тонн");
+      const vol = Number(r.volume ?? r.volume_current ?? r.value ?? 0) || 0;
+      const isTeu = /teu/i.test(unit);
+      const isPcs = /шт/i.test(unit);
+      rows.push({
+        period: periodFromDate(r.period || r.report_date || r.period_str || ""),
+        cluster: r.cluster || "",
+        port_name: r.port_name || r.port || "",
+        direction: r.direction || "",
+        group_level_1: r.group_level_1 || r.cargo_group || "",
+        cargo_name: r.cargo_name || r.indicator || "",
+        operator_name: r.operator_name || r.operator || "",
+        ownership_type: r.ownership_type || "",
+        volume: isTeu || isPcs ? 0 : vol,
+        prev_year: Number(r.prev_year ?? r.volume_prev ?? 0) || 0,
+        teu: isTeu ? vol : Number(r.teu || 0) || 0,
+        vessels: Number(r.vessels || r.ship_calls || 0) || 0,
+        source_file: fileName
+      });
+    }
+    return rows;
+  }
+
+  function mergeSessionData(parsedResults) {
+    if (!state.data) {
+      state.data = {
+        source: "session",
+        cargoView: [],
+        vessels: [],
+        notes: [],
+        operators: [],
+        corridorsCargo: [],
+        corridorsVessels: [],
+        corridorsAttacks: [],
+        shipCalls: [],
+        cargoByBerth: []
+      };
+    }
+    let cargoAdded = 0;
+    let corridorAdded = 0;
+    let attacksAdded = 0;
+    let shipsAdded = 0;
+    let berthAdded = 0;
+
+    for (const item of parsedResults) {
+      if (!item || item.skipped) continue;
+      const res = item.result || item;
+      const fileName = item.fileName || "";
+
+      // 23-m / 25-vod records only (not form-12 ship registry)
+      const cargoRows = (/23-м|25-вод/.test(String(res.fileType || "")))
+        ? mapParsedToCargoView(res, fileName)
+        : [];
+      if (cargoRows.length) {
+        // replace same period+port+operator+cargo+direction to avoid dups
+        const keys = new Set(cargoRows.map((r) =>
+          [r.period, r.port_name, r.operator_name, r.cargo_name, r.direction].join("|")
+        ));
+        state.data.cargoView = (state.data.cargoView || []).filter((r) =>
+          !keys.has([r.period, r.port_name, r.operator_name, r.cargo_name, r.direction].join("|"))
+        );
+        state.data.cargoView.push(...cargoRows);
+        cargoAdded += cargoRows.length;
+      }
+
+      // corridors (parser returns { cargo, vessels, attacks } or nested under corridors)
+      const corrCargo = Array.isArray(res.cargo) ? res.cargo
+        : (Array.isArray(res.corridors?.cargo) ? res.corridors.cargo : null);
+      const corrVessels = Array.isArray(res.vessels) ? res.vessels
+        : (Array.isArray(res.corridors?.vessels) ? res.corridors.vessels : null);
+      const corrAttacks = Array.isArray(res.attacks) ? res.attacks
+        : (Array.isArray(res.corridors?.attacks) ? res.corridors.attacks : null);
+
+      if (corrCargo && corrCargo.length) {
+        // Aggregate metric_type rows into total/grain per period+port for UI
+        const agg = {};
+        for (const r of corrCargo) {
+          const period = periodFromDate(r.period_str || r.report_date || r.period || "");
+          const port = r.port_name || r.port_short || "";
+          const key = period + "||" + port;
+          if (!agg[key]) {
+            agg[key] = {
+              period,
+              cluster: r.cluster || "",
+              port_name: port,
+              total_volume: 0,
+              grain_volume: 0,
+              vessels: 0
+            };
+          }
+          const mt = String(r.metric_type || "").toLowerCase();
+          const vol = Number(r.volume) || 0;
+          if (mt.includes("всього") || mt === "total") agg[key].total_volume = vol;
+          else if (mt.includes("зерн")) agg[key].grain_volume = vol;
+          if (r.total_volume != null) agg[key].total_volume = Number(r.total_volume) || 0;
+          if (r.grain_volume != null) agg[key].grain_volume = Number(r.grain_volume) || 0;
+        }
+        // attach vessel counts
+        if (corrVessels) {
+          for (const v of corrVessels) {
+            const period = periodFromDate(v.period_str || v.report_date || "");
+            const port = v.port_name || v.port_short || "";
+            const key = period + "||" + port;
+            if (agg[key]) agg[key].vessels = Number(v.vessels_count || v.vessels || 0) || 0;
+          }
+        }
+        state.data.corridorsCargo = Object.values(agg);
+        corridorAdded = state.data.corridorsCargo.length;
+      }
+      if (corrVessels && corrVessels.length) {
+        state.data.corridorsVessels = corrVessels;
+      }
+      if (corrAttacks && corrAttacks.length) {
+        // normalize attack fields for UI
+        state.data.corridorsAttacks = corrAttacks.map((a) => ({
+          event_date: a.event_date || a.report_date || a.date || "",
+          objects_total: a.objects_total ?? a.objects ?? null,
+          objects_delta: a.objects_delta ?? a.objects_d ?? null,
+          vessels_total: a.vessels_total ?? a.vessels ?? null,
+          vessels_delta: a.vessels_delta ?? a.vessels_d ?? null,
+          casualties_total: a.casualties_total ?? a.casualties ?? a.persons ?? null,
+          casualties_delta: a.casualties_delta ?? a.casualties_d ?? null
+        }));
+        attacksAdded = state.data.corridorsAttacks.length;
+      }
+      // form12 ship calls
+      if (Array.isArray(res.records) && res.fileType && /форма-12|форми-12/.test(res.fileType)) {
+        const ships = res.records.map((r) => ({
+          period: periodFromDate(r.report_month || r.period || r.arrival_ts || ""),
+          port_name: r.port_name || r.port || "",
+          vessel_name: r.vessel_name || r.ship_name || "",
+          cargo_name: r.cargo_name || "",
+          tonnage: Number(r.cargo_qty || r.tonnage || r.volume || 0) || 0
+        }));
+        state.data.shipCalls = [...(state.data.shipCalls || []), ...ships];
+        shipsAdded += ships.length;
+      }
+      // form13 berths
+      if (Array.isArray(res.form13Records) && res.form13Records.length) {
+        const berths = res.form13Records.map((r) => ({
+          period: r.period || "",
+          port_name: r.port_name || "",
+          berth_name: r.berth_name || r.terminal || "",
+          operator_name: r.operator_name || "",
+          cargo_name: r.cargo_name || "",
+          volume: Number(r.volume || 0) || 0
+        }));
+        state.data.cargoByBerth = [...(state.data.cargoByBerth || []), ...berths];
+        berthAdded += berths.length;
+      }
+    }
+
+    state.data.source = state.data.source === "supabase" ? "supabase+session" : "session";
+    return { cargoAdded, corridorAdded, attacksAdded, shipsAdded, berthAdded };
+  }
+
   function wireImport() {
     const previewBtn = $("previewOnlyBtn");
     const saveBtn = $("parseAndSaveBtn");
     const log = $("importLog");
-    const fileInput = document.querySelector('input[type="file"]');
-    function logMsg(msg, isErr) {
+    const fileInput = $("xlsxFileInput") || document.querySelector('input[type="file"]');
+    const filesList = $("selectedFilesList");
+
+    function logMsg(msg, kind) {
       if (!log) return;
       const line = document.createElement("div");
       line.textContent = msg;
-      if (isErr) line.style.color = "#b91c1c";
+      if (kind === "err") line.style.color = "#fca5a5";
+      else if (kind === "ok") line.style.color = "#86efac";
+      else if (kind === "warn") line.style.color = "#fde68a";
       log.appendChild(line);
       log.scrollTop = log.scrollHeight;
     }
-    async function runParse(save) {
-      if (!fileInput || !fileInput.files?.length) {
-        logMsg("Оберіть файл(и) Excel для обробки.", true);
-        return;
-      }
-      if (typeof window.ExcelParserJS === "undefined") {
-        logMsg("Парсер Excel не завантажений (etl_parser.js).", true);
-        return;
-      }
+
+    function clearLog() {
       if (log) log.innerHTML = "";
-      logMsg(save ? "Обробка та збереження…" : "Лише перевірка…");
-      logMsg(`Отримано файлів: ${fileInput.files.length}. Повний ETL-запис у БД — після налаштування Supabase (README).`);
-      logMsg("Демо-режим: дані на дашборді не змінюються.");
     }
+
+    fileInput?.addEventListener("change", () => {
+      const files = Array.from(fileInput.files || []);
+      if (filesList) {
+        filesList.textContent = files.length
+          ? `Обрано файлів: ${files.length} — ${files.map((f) => f.name).join(", ")}`
+          : "";
+      }
+    });
+
+    async function runParse(save) {
+      const files = Array.from(fileInput?.files || []);
+      if (!files.length) {
+        clearLog();
+        logMsg("Оберіть один або кілька файлів Excel (.xlsx).", "err");
+        return;
+      }
+      if (typeof window.ExcelParserJS === "undefined" || typeof XLSX === "undefined") {
+        clearLog();
+        logMsg("Парсер Excel не завантажений (etl_parser.js / SheetJS).", "err");
+        return;
+      }
+
+      clearLog();
+      const includePrev = $("includePrevYearChk")?.checked !== false;
+      logMsg(save ? `Обробка ${files.length} файл(ів) з записом у сесію…` : `Перевірка ${files.length} файл(ів)…`);
+
+      const results = [];
+      let totalRecords = 0;
+      let skipped = 0;
+
+      for (const file of files) {
+        try {
+          logMsg(`→ ${file.name} (${Math.round(file.size / 1024)} КБ)…`);
+          const result = await window.ExcelParserJS.parseExcelFile(file, includePrev);
+          if (result.skipped) {
+            skipped += 1;
+            (result.warnings || []).forEach((w) => logMsg(w, "warn"));
+            results.push({ fileName: file.name, skipped: true, result });
+            continue;
+          }
+          const nRec =
+            (result.records?.length || 0) +
+            (result.form13Records?.length || 0) +
+            (result.corridors?.length || 0) +
+            (result.cargo?.length || 0) +
+            (result.attacks?.length || 0) +
+            (result.vessels?.length || 0);
+          totalRecords += nRec;
+          logMsg(
+            `  тип: ${result.fileType || "?"} · записів: ${nRec}` +
+              (result.warnings?.length ? ` · попереджень: ${result.warnings.length}` : ""),
+            "ok"
+          );
+          (result.warnings || []).slice(0, 8).forEach((w) => logMsg(`  ! ${w}`, "warn"));
+          if ((result.warnings || []).length > 8) {
+            logMsg(`  … ще ${result.warnings.length - 8} попереджень`, "warn");
+          }
+          results.push({ fileName: file.name, result });
+        } catch (err) {
+          console.error(err);
+          logMsg(`  помилка: ${err?.message || err}`, "err");
+        }
+      }
+
+      logMsg(`Підсумок перевірки: файлів=${files.length}, пропущено=${skipped}, записів≈${totalRecords}`);
+
+      if (!save) {
+        logMsg("Режим «лише перевірка» — дані на дашборд не записані.");
+        return;
+      }
+
+      const sb = window.supabaseClient || window.sbClient;
+      const configured = sb && typeof sb.hasValidCredentials === "function" && sb.hasValidCredentials();
+      if (!configured) {
+        logMsg("Supabase не налаштовано — запис у БД неможливий. Додайте SUPABASE_URL / SUPABASE_ANON_KEY.", "err");
+        return;
+      }
+      if (typeof sb.saveParsedBatch !== "function") {
+        logMsg("Метод saveParsedBatch відсутній у клієнті.", "err");
+        return;
+      }
+
+      logMsg("Запис у Supabase (dim_* + fact_*)…");
+      try {
+        const summary = await sb.saveParsedBatch(results);
+        (summary || []).forEach((s) => {
+          if (s.error) logMsg(`  ${s.file}: ПОМИЛКА ${s.error}`, "err");
+          else if (s.skipped) logMsg(`  ${s.file}: пропущено (${s.reason || s.type})`, "warn");
+          else logMsg(`  ${s.file}: OK ${JSON.stringify(s)}`, "ok");
+        });
+        logMsg("Запис у Supabase завершено. Перезавантаження даних…", "ok");
+        state.data = await window.DataPortDB.loadAllData();
+        populateFilterControls();
+        navigate(state.currentPage || "dashboard");
+        logMsg("Дашборд оновлено з даних Supabase.", "ok");
+      } catch (e) {
+        logMsg(`Помилка запису в Supabase: ${e?.message || e}`, "err");
+        logMsg("Перевірте: 1) schema.sql виконано 2) роль admin/editor 3) RLS write_editors", "warn");
+        // still merge into session so user can inspect
+        const merged = mergeSessionData(results);
+        logMsg(
+          `Тимчасово в сесії: вантажі=${merged.cargoAdded}, коридори=${merged.corridorAdded}, атаки=${merged.attacksAdded}`,
+          "warn"
+        );
+        populateFilterControls();
+        navigate(state.currentPage || "dashboard");
+      }
+    }
+
     previewBtn?.addEventListener("click", () => runParse(false));
     saveBtn?.addEventListener("click", () => runParse(true));
+    $("reloadFromDbBtn")?.addEventListener("click", async () => {
+      clearLog();
+      logMsg("Завантаження з Supabase…");
+      try {
+        state.data = await window.DataPortDB.loadAllData();
+        populateFilterControls();
+        navigate(state.currentPage || "dashboard");
+        logMsg("Дані з БД оновлено. source=" + (state.data?.source || "?"), "ok");
+      } catch (e) {
+        logMsg("Помилка: " + (e?.message || e), "err");
+      }
+    });
   }
+
 
   async function bootApp() {
     showApp();
@@ -721,8 +1010,11 @@
         };
         const code = tile.querySelector(".c-code")?.textContent?.trim();
         const page = map[code] || "dashboard";
-        sessionStorage.setItem("dataport_session_active", "1");
-        bootApp().then(() => navigate(page));
+        if (window.DataPortDB.hasSession()) {
+          bootApp().then(() => navigate(page));
+        } else {
+          alert("Спочатку увійдіть у систему (Supabase Auth).");
+        }
       });
     });
     $("exportDashOpsXlsxBtn")?.addEventListener("click", () => {
